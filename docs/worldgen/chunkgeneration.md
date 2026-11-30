@@ -120,7 +120,11 @@ When a block is set on a `ProtoChunk`, the heightmaps that are updated depend on
 
 While a chunk is being generated, its persisted status is the previous one. Block writes during `NOISE`, `SURFACE` and `CARVERS` therefore update the worldgen heightmaps, while block writes during `FEATURES` update the final heightmaps. At the start of `FEATURES`, `Heightmap#primeHeightmaps` computes the four final heightmaps, so that they are available before anything is placed.
 
+:::note
+
 When a chunk is saved, vanilla only stores the heightmaps of its persisted status, so a `ProtoChunk` whose persisted status is `CARVERS` or later loses its worldgen heightmaps. If the world is closed while a chunk is in the middle of generation, features and structures that snap to the worldgen heightmaps may be placed incorrectly once the chunk is loaded again, for example on top of trees ([MC-308222][mc308222]). NeoForge additionally saves and loads `OCEAN_FLOOR_WG` and `WORLD_SURFACE_WG` for every status before `FULL` to prevent this.
+
+:::
 
 [biomemodifier]: biomemodifier.md
 [heightmaps]: #heightmaps
