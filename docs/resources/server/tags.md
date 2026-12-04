@@ -68,7 +68,8 @@ Naming the tag itself also has some conventions to follow:
 
 ## Using Tags
 
-To reference tags in code, you must create a `TagKey<T>`, where `T` is the type of tag (`Block`, `Item`, `EntityType<?>`, etc.), using a [registry key][regkey] and an [identifier][identifier]:
+To reference tags in code, you must create a `TagKey<T>`, where `T` is the type of tag (`Block`, `Item`, `EntityType<?>`, etc.), using a [registry key][regkey] and an [identifier][holders]: ../../concepts/holders.md
+[identifier]:
 
 ```java
 public static final TagKey<Block> MY_TAG = TagKey.create(
@@ -130,40 +131,7 @@ Outside of the data component context, for static registries **only**, you can o
 HolderSet<Block> blockTag = BuiltInRegistries.acquireBootstrapRegistrationLookup(BuiltInRegistries.BLOCK).getOrThrow(MY_TAG);
 ```
 
-## Combining Tags in Holder Sets
-
-A `HolderSet` represents a selection of entries from a single registry. Datapack fields that accept holder sets, such as the `biomes` field of an [add-features biome modifier][biome-modifier], can use a tag reference such as `"#minecraft:is_forest"`. NeoForge also provides compound holder sets for these fields.
-
-| Type | Field | Selection |
-| --- | --- | --- |
-| `neoforge:and` | `values` | Entries common to all child sets. |
-| `neoforge:or` | `values` | Entries present in any child set. |
-| `neoforge:not` | `value` | All entries in the registry outside the child set. |
-| `neoforge:any` | None | All entries in the registry. |
-
-The `values` field takes a list of holder sets. The `value` field takes one holder set. The child sets can be tag references, explicit entries, or other compound sets.
-
-For example, this biome modifier selects forest biomes outside the mod's `no_slate` biome tag.
-
-```json5
-{
-    "type": "neoforge:add_features",
-    "biomes": {
-        "type": "neoforge:and",
-        "values": [
-            "#minecraft:is_forest",
-            {
-                "type": "neoforge:not",
-                "value": "#examplemod:no_slate"
-            }
-        ]
-    },
-    "features": "examplemod:slate_patch",
-    "step": "underground_ores"
-}
-```
-
-The example assumes that the biome tag and placed feature are defined by the mod. Put compound holder-set objects in fields that accept a `HolderSet`. Tag files use the [tag file format](#tag-file-format) above.
+For datapack fields that accept a holder set, see [Holders and Holder Sets][holders] for other ways to select registry entries.
 
 ## Datagen
 
@@ -464,9 +432,9 @@ public static void gatherData(GatherDataEvent.Client event) {
 ```
 
 [damagetype]: damagetypes.md
-[biome-modifier]: ../../worldgen/biomemodifier.md#add-features
 [datacomponent]: ../../items/datacomponents.md
 [datagen]: ../index.md#data-generation
 [registry]: ../../concepts/registries.md
 [regkey]: ../../misc/identifier.md#resourcekeys
+[holders]: ../../concepts/holders.md
 [identifier]: ../../misc/identifier.md
