@@ -99,20 +99,20 @@ There are specialized variants of `DeferredRegister`s for blocks, items, and dat
 
 ### Registry Aliases
 
-When renaming a registered entry, use `DeferredRegister#addAlias` to keep references to the old identifier working. The alias maps the old identifier to the new one in the same registry. A registered entry at the old identifier takes precedence over the alias.
-
-For example, after renaming `examplemod:polished_slate` to `examplemod:smooth_slate`, add this mapping to the mod's block deferred register before its registration event fires.
+A registry alias redirects a retired identifier to its replacement in the same registry. After an entry is renamed, an older world may still contain references to its original identifier. An alias lets the registry resolve those references to the renamed entry when the data is loaded. Keep aliases for the lifetime of the mod so that worlds can still be upgraded across multiple versions.
 
 ```java
+// During mod setup, before the DeferredRegister handles its RegisterEvent:
+// Register the entry as "new_name" and redirect the original identifier.
 BLOCKS.addAlias(
-        Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "polished_slate"),
-        Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "smooth_slate")
+        Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "original_name"),
+        Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "new_name")
 );
 ```
 
-Aliasing a block does not alias its item. If both identifiers changed, add the same mapping to the item deferred register as well.
-
-An alias is resolved when an identifier is read. Adding one does not scan and rewrite every chunk on disk. Keep aliases available for as long as older worlds or datapacks are supported, since they can still reference an old identifier when loaded later.
+:::warning
+Leave the original identifier unregistered. A registered entry at that identifier takes precedence and prevents the alias from redirecting the lookup.
+:::
 
 ### `RegisterEvent`
 
