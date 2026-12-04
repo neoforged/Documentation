@@ -68,8 +68,7 @@ Naming the tag itself also has some conventions to follow:
 
 ## Using Tags
 
-To reference tags in code, you must create a `TagKey<T>`, where `T` is the type of tag (`Block`, `Item`, `EntityType<?>`, etc.), using a [registry key][regkey] and an [identifier][holders]: ../../concepts/holders.md
-[identifier]:
+To reference tags in code, you must create a `TagKey<T>`, where `T` is the type of tag (`Block`, `Item`, `EntityType<?>`, etc.), using a [registry key][regkey] and an [identifier][identifier]:
 
 ```java
 public static final TagKey<Block> MY_TAG = TagKey.create(
@@ -108,6 +107,8 @@ If needed, we can also get ourselves a set of tag entries to stream, like so:
 Stream<Holder<Block>> blocksInTag = level.registryAccess().lookupOrThrow(BuiltInRegistries.BLOCK).getOrThrow(MY_TAG).stream();
 ```
 
+For datapack fields that accept a holder set, see [Holders and Holder Sets][holders] for other ways to select registry entries.
+
 ### Tags for Static Registries During Bootstrap
 
 Sometimes, you need to get access to a `HolderSet` during the registry process. In [data component contexts][datacomponent], a `HolderLookup.Provider` is provided as part of the initializer to resolve:
@@ -130,8 +131,6 @@ Outside of the data component context, for static registries **only**, you can o
 // Assume access to Level level
 HolderSet<Block> blockTag = BuiltInRegistries.acquireBootstrapRegistrationLookup(BuiltInRegistries.BLOCK).getOrThrow(MY_TAG);
 ```
-
-For datapack fields that accept a holder set, see [Holders and Holder Sets][holders] for other ways to select registry entries.
 
 ## Datagen
 
