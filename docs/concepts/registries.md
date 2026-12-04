@@ -97,6 +97,23 @@ public ExampleMod(IEventBus modBus) {
 There are specialized variants of `DeferredRegister`s for blocks, items, and data components that provide helper methods: [`DeferredRegister.Blocks`][defregblocks], [`DeferredRegister.Items`][defregitems], [`DeferredRegister.DataComponents`][defregcomp], and [`DeferredRegister.Entities`][defregentity] respectively.
 :::
 
+### Registry Aliases
+
+A registry alias redirects a retired identifier to its replacement in the same registry. After an entry is renamed, an older world may still contain references to its original identifier. An alias lets the registry resolve those references to the renamed entry when the data is loaded. Keep aliases for the lifetime of the mod so that worlds can still be upgraded across multiple versions.
+
+```java
+// During mod setup, before the DeferredRegister handles its RegisterEvent:
+// Register the entry as "new_name" and redirect the original identifier.
+BLOCKS.addAlias(
+        Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "original_name"),
+        Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "new_name")
+);
+```
+
+:::warning
+Leave the original identifier unregistered. A registered entry at that identifier takes precedence and prevents the alias from redirecting the lookup.
+:::
+
 ### `RegisterEvent`
 
 `RegisterEvent` is the second way to register objects. This [event][event] is fired for each registry, after the mod constructors (since those are where `DeferredRegister`s register their internal event handlers) and before the loading of configs. `RegisterEvent` is fired on the mod event bus.
