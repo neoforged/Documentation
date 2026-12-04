@@ -130,6 +130,41 @@ Outside of the data component context, for static registries **only**, you can o
 HolderSet<Block> blockTag = BuiltInRegistries.acquireBootstrapRegistrationLookup(BuiltInRegistries.BLOCK).getOrThrow(MY_TAG);
 ```
 
+## Combining Tags in Holder Sets
+
+A `HolderSet` represents a selection of entries from a single registry. Datapack fields that accept holder sets, such as the `biomes` field of an [add-features biome modifier][biome-modifier], can use a tag reference such as `"#minecraft:is_forest"`. NeoForge also provides compound holder sets for these fields.
+
+| Type | Field | Selection |
+| --- | --- | --- |
+| `neoforge:and` | `values` | Entries common to all child sets. |
+| `neoforge:or` | `values` | Entries present in any child set. |
+| `neoforge:not` | `value` | All entries in the registry outside the child set. |
+| `neoforge:any` | None | All entries in the registry. |
+
+The `values` field takes a list of holder sets. The `value` field takes one holder set. The child sets can be tag references, explicit entries, or other compound sets.
+
+For example, this biome modifier selects forest biomes outside the mod's `no_slate` biome tag.
+
+```json5
+{
+    "type": "neoforge:add_features",
+    "biomes": {
+        "type": "neoforge:and",
+        "values": [
+            "#minecraft:is_forest",
+            {
+                "type": "neoforge:not",
+                "value": "#examplemod:no_slate"
+            }
+        ]
+    },
+    "features": "examplemod:slate_patch",
+    "step": "underground_ores"
+}
+```
+
+The example assumes that the biome tag and placed feature are defined by the mod. Put compound holder-set objects in fields that accept a `HolderSet`. Tag files use the [tag file format](#tag-file-format) above.
+
 ## Datagen
 
 Like many other JSON files, tags can be [datagenned][datagen]. Each kind of tag has its own datagen base class - one class for block tags, one for item tags, etc. -, and as such, we need one class for each kind of tag as well. All of these classes extend from the `TagsProvider<T>` base class, with `T` again being the type of the tag (`Block`, `Item`, etc.) The `TagsProvider`s are then further grouped into two main categories: `IntrinsicHolderTagsProvider<T>` for typically static registry objects, allowing you to directly pass the object to the tag; and `KeyTagProvider` for typically datapack registry objects, allowing you to pass the `ResourceKey` of an object to the tag. There is also an additional category `HolderTagProvider<T>` for `Holder`-wrapped static registry objects, though this is only used by vanilla for potion tags.
@@ -429,6 +464,7 @@ public static void gatherData(GatherDataEvent.Client event) {
 ```
 
 [damagetype]: damagetypes.md
+[biome-modifier]: ../../worldgen/biomemodifier.md#add-features
 [datacomponent]: ../../items/datacomponents.md
 [datagen]: ../index.md#data-generation
 [registry]: ../../concepts/registries.md
