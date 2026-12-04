@@ -38,6 +38,14 @@ The most important method within `BlockStateModel` is `collectParts`, which is r
 
 Sometimes, a `BlockStateModel` may rely on the `BlockEntity` to determine what `BlockStateModelPart`s to choose in `collectParts`. NeoForge provides the `ModelData` system to sync and pass data from the `BlockEntity`. To do so, a `BlockEntity` must implement `getModelData` and return the data it wants to sync. The data can then be sent to the client by calling `BlockEntity#requestModelDataUpdate`. Then, within `collectParts`, `getModelData` can be called on the `BlockAndTintGetter` with the `BlockPos` to get the data.
 
+## Block Models
+
+Minecraft uses a `BlockModel` when it renders a block in a non-placed context, such as a block display entity, a minecart's displayed block, or a block carried by an enderman. For geometry from the block state's model, `BlockStateModelWrapper` adapts a baked `BlockStateModel` to this rendering path. When the block needs additional geometry submitted by a `SpecialModelRenderer`, use `SpecialBlockModelWrapper`.
+
+Register a custom `BlockModel.Unbaked` for the block through `RegisterBlockModelsEvent` on the client mod event bus. The event runs on a worker thread during model loading. During baking, Minecraft builds the models for the relevant block states. The baking context provides the baked block state models, sprites, and entity model set.
+
+For example, a block with a block entity renderer in the world may also need its dynamic geometry when carried by an enderman. Register a special block model for the carried block. If its inventory item also needs that geometry, configure the client item to use the special renderer separately. See [Special Model Renderers][specialrenderers] for examples of both registrations.
+
 ## Item Models
 
 The [client item][clientitem] JSON (in `assets/<namespace>/items`) is compiled and baked into an `ItemModel` for a given `Item` to be used by the `ItemStack`. The process of creating the `ItemModel` goes like so:
@@ -48,7 +56,7 @@ The [client item][clientitem] JSON (in `assets/<namespace>/items`) is compiled a
 - During the baking process:
     - `ItemModel.Unbaked#bake` is called for every `Item`, inlining the `ResolvedModel` to a `List<BakedQuad>`, along with some general `ModelRenderProperties` and the render type if the `Item` is a `BlockItem`.
 
-Information about item rendering can be found in the [Manually Rendering an Item][itemmodels] section.
+Information about item rendering can be found in [Manually Submitting an Item for Rendering][itemmodels].
 
 ### Perspectives
 
@@ -137,7 +145,8 @@ It is generally encouraged to use a [custom model loader][modelloader] over wrap
 [clientitem]: items.md
 [event]: ../../../concepts/events.md
 [extended]: ../../../advanced/extensibleenums.md#creating-an-enum-entry
-[itemmodels]: items.md#manually-rendering-an-item
+[itemmodels]: items.md#manually-submitting-an-item-for-rendering
+[specialrenderers]: specialrenderers.md
 [itemmodelsection]: #item-models
 [livingentity]: ../../../entities/livingentity.md
 [modbus]: ../../../concepts/events.md#event-buses

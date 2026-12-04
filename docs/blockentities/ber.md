@@ -101,4 +101,4 @@ Please refer to the [client item documentation][special] for more information.
 [features]: ../rendering/feature.md
 [item]: ../items/index.md
 [model]: ../resources/client/models/index.md
-[special]: ../resources/client/models/items.md#special-models
+[special]: ../resources/client/models/specialrenderers.md
