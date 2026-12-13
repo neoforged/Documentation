@@ -1060,6 +1060,19 @@ The `test` command also has subcommands to create the structures for Game Tests 
 
 When `SharedConstants#IS_RUNNING_IN_IDE` is `true` (set by NeoForge outside of production), there are also subcommands to write a test structure, such as one made with `create`, to an SNBT file. `export <test>` exports the saved structure of the given test instance, while `exportclosest`, `exportthese`, and `exportthat` first save the structure of the nearest test, the tests within 250 blocks, or the looked-at test, and then export it. The files are written to `StructureUtils#testStructuresTargetDir`, which is not set by default; until it is set, exporting is disabled.
 
+As `testStructuresTargetDir` is a static field that should not be set in production, the proper way to set it is from a mod entry point in a separate source set that is not included in the production JAR. As buildscripts differ between users, that is left as an exercise to the reader. For the average modder, setting it during `FMLConstructModEvent` should be fine as long as it is commented out before building the JAR:
+
+```java
+// This should be commented out before building and publishing your JAR
+@SubscribeEvent // on the mod event bus
+public static void onModLoad(FMLConstructModEvent event) {
+    // While this doesn't need to be in the deferred work queue since only
+    // this mod should be setting the field, best to assume that if you have
+    // other mod libraries, they may have set it accidentally
+    event.enqueueWork(() -> StructureUtils.testStructuresTargetDir = /* Some sensible path value */);
+}
+```
+
 ## Buildscript Configurations
 
 Game Tests provide additional configuration settings within a buildscript (the `build.gradle` file) to run and integrate into different settings.
