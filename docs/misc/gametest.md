@@ -1063,7 +1063,8 @@ When `SharedConstants#IS_RUNNING_IN_IDE` is `true` (set by NeoForge outside of p
 One method of supplying `StructureUtils#testStructuresTargetDir` is by setting the field during the `FMLConstructModEvent` on the [mod event bus][modbus]:
 
 ```java
-@SubscribeEvent
+// This should be commented out before building and publishing your JAR
+@SubscribeEvent // on the mod event bus
 public static void onModLoad(FMLConstructModEvent event) {
     // While this doesn't need to be in the deferred work queue since only
     // this mod should be setting the field, best to assume that if you have
@@ -1078,7 +1079,7 @@ public static void onModLoad(FMLConstructModEvent event) {
 ```
 
 :::note
-As `testStructuresTargetDir` is a static field that should not be set in production, the proper way to set it is from a mod entry point in a separate source set that is not included in the production JAR. As buildscripts differ between users, that is left as an exercise to the reader. Otherwise, the event listener should be commented out before building and publishing your JAR.
+`testStructuresTargetDir` should not be set in a production environment. The method above relies on the user commenting out the code before building and publishing the mod JAR; however, there are more robust solutions that would prevent the compilation (e.g., a separate source set in the buildscript only used for development). However, such solutions are left as an exercise to the reader.
 :::
 
 ## Buildscript Configurations
