@@ -1033,6 +1033,28 @@ The `test` command also has subcommands to create the structures for Game Tests 
 
 When `SharedConstants#IS_RUNNING_IN_IDE` is `true` (set by NeoForge outside of production), there are also subcommands to write a test structure, such as one made with `create`, to an SNBT file. `export <test>` exports the saved structure of the given test instance, while `exportclosest`, `exportthese`, and `exportthat` first save the structure of the nearest test, the tests within 250 blocks, or the looked-at test, and then export it. The files are written to `<namespace>/structure/<path>.snbt` within `StructureUtils#testStructuresDir`, which defaults to `Minecraft.Server/src/test/convertables/data` relative to the working directory.
 
+One method of changing `StructureUtils#testStructuresDir` is by setting the field during the `FMLConstructModEvent` on the [mod event bus][modbus]:
+
+```java
+// This should be commented out before building and publishing your JAR
+@SubscribeEvent // on the mod event bus
+public static void onModLoad(FMLConstructModEvent event) {
+    // While this doesn't need to be in the deferred work queue since only
+    // this mod should be setting the field, best to assume that if you have
+    // other mod libraries, they may have set it accidentally
+
+    // Sets the path to the "gametest" folder in the game directory
+    // Any missing directories are created
+    event.enqueueWork(() ->
+        StructureUtils.testStructuresDir = FMLPaths.getOrCreateGameRelativePath(Path.of("gametest"))
+    );
+}
+```
+
+:::note
+`testStructuresDir` should not be set in a production environment. The method above relies on the user commenting out the code before building and publishing the mod JAR; however, there are more robust solutions that would prevent the compilation (e.g., a separate source set in the buildscript only used for development). However, such solutions are left as an exercise to the reader.
+:::
+
 ## Buildscript Configurations
 
 Game Tests provide additional configuration settings within a buildscript (the `build.gradle` file) to run and integrate into different settings.
@@ -1055,3 +1077,4 @@ property 'neoforge.enableGameTest', 'true'
 [pos]: #relative-positioning
 [test]: #running-game-tests
 [event]: ../concepts/events.md#registering-an-event-handler
+[modbus]: ../concepts/events.md#event-buses
