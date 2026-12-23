@@ -107,6 +107,8 @@ If needed, we can also get ourselves a set of tag entries to stream, like so:
 Stream<Holder<Block>> blocksInTag = level.registryAccess().lookupOrThrow(BuiltInRegistries.BLOCK).getOrThrow(MY_TAG).stream();
 ```
 
+For datapack fields that accept a holder set, see [Holders and Holder Sets][holders] for other ways to select registry entries.
+
 ### Tags for Static Registries During Bootstrap
 
 Sometimes, you need to get access to a `HolderSet` during the registry process. In [data component contexts][datacomponent], a `HolderLookup.Provider` is provided as part of the initializer to resolve:
@@ -433,4 +435,5 @@ public static void gatherData(GatherDataEvent.Client event) {
 [datagen]: ../index.md#data-generation
 [registry]: ../../concepts/registries.md
 [regkey]: ../../misc/identifier.md#resourcekeys
+[holders]: ../../concepts/holders.md
 [identifier]: ../../misc/identifier.md
