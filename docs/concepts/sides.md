@@ -38,23 +38,23 @@ Historically, server JARs have had classes the client did not. This is not the c
 
 ## Performing Side-Specific Operations
 
-### `Level#isClientSide()`
+### `LevelReader#isClientSide()`
 
-This boolean check will be your most used way to check sides. Querying this field on a `Level` object establishes the  **logical** side the level belongs to: If this field is `true`, the level is running on the logical client. If the field is `false`, the level is running on the logical server. It follows that the physical server will always contain `false` in this field, but we cannot assume that `false` implies a physical server, since this field can also be `false` for the logical server inside a physical client (i.e. a singleplayer world).
+This boolean check will be your most used way to check sides. Querying this field on a `LevelReader` object (e.g., `Level`) establishes the **logical** side the level belongs to: If this field is `true`, the level is running on the logical client. If the field is `false`, the level is running on the logical server. It follows that the physical server will always contain `false` in this field, but we cannot assume that `false` implies a physical server, since this field can also be `false` for the logical server inside a physical client (i.e. a singleplayer world).
 
 Use this check whenever you need to determine if game logic and other mechanics should be run. For example, if you want to damage the player every time they click your block, or have your machine process dirt into diamonds, you should only do so after ensuring `#isClientSide()` is `false`. Applying game logic to the logical client can cause desynchronization (ghost entities, desynchronized stats, etc.) in the best case, and crashes in the worst case.
 
 :::tip
-This check should be used as your go-to default. Whenever you have a `Level` available, use this check.
+This check should be used as your go-to default. Whenever you have a `LevelReader` available, use this check.
 :::
 
 ### `FMLEnvironment#getDist()`
 
-`FMLEnvironment#getDist()` is the **physical** counterpart to a `Level#isClientSide()` check. If this field is `Dist.CLIENT`, you are on a physical client. If the field is `Dist.DEDICATED_SERVER`, you are on a physical server.
+`FMLEnvironment#getDist()` is the **physical** counterpart to a `LevelReader#isClientSide()` check. If this field is `Dist.CLIENT`, you are on a physical client. If the field is `Dist.DEDICATED_SERVER`, you are on a physical server.
 
 #### `@Mod`
 
-Checking the physical environment is important when dealing with client-only classes. The recommended way to separate code that should only be executed on one physical client is by specifying a separate [`@Mod` annotation][mod], setting the `dist` parameter to the physical side the mod class should be loaded on:
+Checking the physical environment is important when dealing with client-only classes. The recommended way to separate code that should only be executed on one physical client is by specifying a separate [mod class with a `@Mod` annotation][mod], setting the `dist` parameter to the physical side the mod class should be loaded on:
 
 ```java
 @Mod("examplemod")
@@ -80,7 +80,7 @@ public class ExampleModDedicatedServer {
 ```
 
 :::tip
-Mods are generally expected to work on either side. This especially means that if you are developing a client-only mod, you should verify that the mod actually runs on a physical client, and no-op in the event that it does not.
+Mods are generally expected to work on either side. This means that if you are developing a client-only mod, you should verify that the mod actually runs on a physical client, and no-ops in the event that it does not.
 :::
 
 [networking]: ../networking/index.md
