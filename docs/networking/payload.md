@@ -1,25 +1,19 @@
 ---
 sidebar_position: 1
 ---
-# Registering Payloads
+# Payloads
 
-Payloads are a way to send arbitrary data between the client and the server. They are registered using the `PayloadRegistrar` from the `RegisterPayloadHandlersEvent` event.
+Payloads are a way to send arbitrary data between the client and the server.
 
-```java
-@SubscribeEvent // on the mod event bus
-public static void register(RegisterPayloadHandlersEvent event) {
-    // Sets the current network version
-    final PayloadRegistrar registrar = event.registrar("1");
-}
-```
+## Creating a Payload
 
-Assuming we want to send the following data:
+Let's say we want to send the following data:
 
 ```java
 public record MyData(String name, int age) {}
 ```
 
-Then we can implement the `CustomPacketPayload` interface to create a payload that can be used to send and receive this data.
+To do so, our data object can implement `CustomPacketPayload` to define a payload to send and receive this data. The payload must implement the `type` method, which returns a unique identifier. We must also create a [`StreamCodec`][streamcodec] to read and write the data across the network.
 
 ```java
 public record MyData(String name, int age) implements CustomPacketPayload {
@@ -31,10 +25,8 @@ public record MyData(String name, int age) implements CustomPacketPayload {
     // 'age' will be encoded and decoded as an integer
     // The final parameter takes in the previous parameters in the order they are provided to construct the payload object
     public static final StreamCodec<ByteBuf, MyData> STREAM_CODEC = StreamCodec.composite(
-        ByteBufCodecs.STRING_UTF8,
-        MyData::name,
-        ByteBufCodecs.VAR_INT,
-        MyData::age,
+        ByteBufCodecs.STRING_UTF8, MyData::name,
+        ByteBufCodecs.VAR_INT, MyData::age,
         MyData::new
     );
     
@@ -45,9 +37,39 @@ public record MyData(String name, int age) implements CustomPacketPayload {
 }
 ```
 
-As you can see from the example above the `CustomPacketPayload` interface requires us to implement the `type` method. The `type` method is responsible for returning a unique identifier for this payload. We then also need a reader to register this later on with the `StreamCodec` to read and write the payload data.
+## Registering a Payload
 
-Finally, we can register this payload with the registrar:
+Payloads are registered using the `PayloadRegistrar` from the `RegisterPayloadHandlersEvent` on the [mod event bus][event].
+
+```java
+@SubscribeEvent // on the mod event bus
+public static void register(RegisterPayloadHandlersEvent event) {
+    // Sets the current network version
+    final PayloadRegistrar registrar = event.registrar("1");
+}
+```
+
+How the payload is registered depends on its usecase.
+
+The first part of the registration method indicates what phase the payload can be used for:
+
+| If the Method Starts With | Used During                                                                             |
+|:-------------------------:|:----------------------------------------------------------------------------------------|
+| `play*`                   | Play phase while within a world                                                         |
+| `configuration*`          | Configuration phase when joining a world, used for [configuration tasks][configuration] |
+| `common*`                 | Both play and configuration phase                                                       |
+
+The second part of the registration method indicates what direction the payload can be sent. If the payload is sent to the server, then its handler is registered as the last parameter of the method. If the payload is sent to the client, then the payload handler will need to be registered via `RegisterClientPayloadHandlersEvent`, passing in the payload type and the handler.
+
+Each registration method can be broken into what phase the payload can be used for, and in which direction (logical server or client) the packet can be sent.
+
+| If the Method Ends With | Payload Direction |
+|:-----------------------:|:-----------------:|
+| `*ToServer`             | Client -> Server  |
+| `*ToClient`             | Server -> Client  |
+| `*Bidirectional`        | Client <-> Server |
+
+For example, if registering a payload to be sent during gameplay in either direction:
 
 ```java
 // In some common event class
@@ -55,9 +77,16 @@ Finally, we can register this payload with the registrar:
 @SubscribeEvent // on the mod event bus
 public static void register(RegisterPayloadHandlersEvent event) {
     final PayloadRegistrar registrar = event.registrar("1");
+
+    // Registers the payload to be sent either to the logical server
+    // or client during the play phase of the game.
     registrar.playBidirectional(
+        // The unique identifier of the payload.
         MyData.TYPE,
+        // The serializer for the payload.
         MyData.STREAM_CODEC,
+        // The handler of the payload when received by the server.
+        // Handled on the main server thread.
         ServerPayloadHandler::handleDataOnMain
     );
 }
@@ -66,47 +95,43 @@ public static void register(RegisterPayloadHandlersEvent event) {
 
 @SubscribeEvent // on the mod event bus only on the physical client
 public static void register(RegisterClientPayloadHandlersEvent event) {
+    // Registers a payload handler when received on the client.
     event.register(
+        // The unique identifier of the payload.
         MyData.TYPE,
+        // The handler of the payload when received by the client.
+        // Handled on the main client thread.
         ClientPayloadHandler::handleDataOnMain
     );
 }
 ```
 
-Dissecting the code above we can notice a couple of things:
-- The registrar has `play*` methods, that can be used for registering payloads which are sent during the play phase of the game.
-    - Not visible in this code are the methods `configuration*` and `common*`; however, they can also be used to register payloads for the configuration phase. The `common` method can be used to register payloads for both the configuration and play phase simultaneously.
-- The registrar uses a `*Bidirectional` method, that can be used for registering payloads which are sent to both the logical server and logical client.
-    - Not visible in this code are the methods `*ToClient` and `*ToServer`; however, they can also be used to register payloads to only the logical client or only the logical server, respectively.
-- The type of the payload is used as a unique identifier for the payload.
-- The [stream codec][streamcodec] is used to read and write the payload to and from the buffer sent across the network
-- The payload handler is a callback for when the payload arrives on one of the logical sides.
-    - If a `*ToServer` method is used, the payload handler will be the last parameter in the method.
-    - If a `*ToClient` method is used, the payload handler will need to be registered via `RegisterClientPayloadHandlersEvent`, passing in the payload type and the handler.
-    - If a `*Bidirectional` method is used, a payload handler will need to use both.
-
 :::note
 The client payload handler has its own event `RegisterClientPayloadHandlersEvent` to protect against code reaching across both logical and physical [sides].
 :::
 
-Now that we have registered the payload we need to implement a handler. For this example we will specifically take a look at the client side handler, however the server side handler is very similar.
+## Handling a Payload
+
+Payloads are handled using an `IPayloadHandler`, taking in the payload object and the `IPayloadContext`. In our example above, these are what `ServerPayloadHandler::handleDataOnMain` and `ClientPayloadHandler::handleDataOnMain` represent, just in different contexts (i.e., on the logical server and client, respectively).
 
 ```java
+// The client payload handler.
+// The server payload handler would exactly the same, except with a different
+// class name and (potentially) handler implementation.
 public class ClientPayloadHandler {
     
     public static void handleDataOnMain(final MyData data, final IPayloadContext context) {
-        // Do something with the data, on the main thread
+        // Do something with the data, on the main thread.
         blah(data.age());
     }
 }
 ```
 
-Here a couple of things are of note:
+### Handler Threads
 
-- The handling method here gets the payload, and a contextual object.
-- The handling method of the payload is, by default, invoked on the main thread.
+By default, the payload is handled on the main server or main client thread, respectively. This is generally fine for most tasks; however, if the handled payload is performing resource intensive computations, then the payload should be partially handled on the network thread, rather than blocking the main thread. 
 
-If you need to do some computation that is resource intensive, then the work should be done on the network thread, instead of blocking the main thread. This is done by setting the `HandlerThread` of the `PayloadRegistrar` to `HandlerThread#NETWORK` via `PayloadRegistrar#executesOn` before registering the payload for serverbound connections, and by passing in the `HandlerThread` to `RegisterClientPayloadHandlersEvent#register` for clientbound connections.
+How this is set depends on what side the payload is handled on. For serverbound connections, this is done by setting the `HandlerThread` of the `PayloadRegistrar` to `HandlerThread#NETWORK` via `PayloadRegistrar#executesOn`. For clientbound connections, the `HandlerThread` can be passed into `RegisterClientPayloadHandlersEvent#register`.
 
 ```java
 // In some common event class
@@ -114,10 +139,13 @@ If you need to do some computation that is resource intensive, then the work sho
 @SubscribeEvent // on the mod event bus
 public static void register(RegisterPayloadHandlersEvent event) {
     final PayloadRegistrar registrar = event.registrar("1")
-        .executesOn(HandlerThread.NETWORK); // All subsequent payloads will register on the network thread
+        // All subsequent payloads will register on the network thread
+        .executesOn(HandlerThread.NETWORK); 
+
     registrar.playBidirectional(
         MyData.TYPE,
         MyData.STREAM_CODEC,
+        // Handled on the network thread.
         ServerPayloadHandler::handleDataOnNetwork
     );
 }
@@ -128,7 +156,8 @@ public static void register(RegisterPayloadHandlersEvent event) {
 public static void register(RegisterClientPayloadHandlersEvent event) {
     event.register(
         MyData.TYPE,
-        HandlerThread.NETWORK // Payload handler will be invoked on the network thread
+        // Payload handler will be invoked on the network thread.
+        HandlerThread.NETWORK,
         ClientPayloadHandler::handleDataOnNetwork
     );
 }
@@ -145,7 +174,7 @@ registrar.playBidirectional(...); // On the main thread
 
 // Configuration methods modify the state of the registrar
 // by creating a new instance, so the change needs to be
-/// updated by storing the result
+/// updated by storing the result.
 registrar = registrar.executesOn(HandlerThread.NETWORK);
 
 registrar.playBidirectional(...); // On the network thread
@@ -158,26 +187,24 @@ registrar.playBidirectional(...); // On the main thread
 ```
 :::
 
-Here a couple of things are of note:
-
-- If you want to run code on the main game thread you can use `enqueueWork` to submit a task to the main thread.
-    - The method will return a `CompletableFuture` that will be completed on the main thread.
-    - Notice: A `CompletableFuture` is returned, this means that you can chain multiple tasks together, and handle exceptions in a single place.
-    - If you do not handle the exception in the `CompletableFuture` then it will be swallowed, **and you will not be notified of it**.
+Payloads handled on the network thread can `IPayloadContext#enqueueWork` to run on the main game thread depending on what information is required for the task. Enqueued work returns a `CompletableFuture` either containing `Void` if a `Runnable` was provided, or the returned value for a `Supplier`.
 
 ```java
+// The client payload handler.
+// The server payload handler would exactly the same, except with a different
+// class name and (potentially) handler implementation.
 public class ClientPayloadHandler {
     
     public static void handleDataOnNetwork(final MyData data, final IPayloadContext context) {
-        // Do something with the data, on the network thread
+        // Do something with the data, on the network thread.
         blah(data.name());
         
-        // Do something with the data, on the main thread
+        // Do something with the data, on the main thread.
         context.enqueueWork(() -> {
             blah(data.age());
         })
         .exceptionally(e -> {
-            // Handle exception
+            // Handle exceptions thrown for work done on the main thread.
             context.disconnect(Component.translatable("my_mod.networking.failed", e.getMessage()));
             return null;
         });
@@ -185,13 +212,15 @@ public class ClientPayloadHandler {
 }
 ```
 
-With your own payloads you can then use those to configure the client and server using [Configuration Tasks][configuration].
+:::warning
+If the exception within the `CompletableFuture` is not handled, then it will be swallowed. **You will not be notified that an exception was thrown.**
+:::
 
 ## Sending Payloads
 
-`CustomPacketPayload`s are sent across the network using vanilla's packet system by wrapping the payload via `ServerboundCustomPayloadPacket` when sending to the server, or `ClientboundCustomPayloadPacket` when sending to the client. Payloads sent to the client can only contain at most 1 MiB of data while payloads to the server can only contain less than 32 KiB. 
+`CustomPacketPayload`s are sent across the network using vanilla's packet system by wrapping the payload via `ServerboundCustomPayloadPacket` when sending to the server, or `ClientboundCustomPayloadPacket` when sending to the client. Payloads sent to the client can only contain at most 1 MiB of data. Payloads to the server can only contain at most 32 KiB. 
 
-All payloads are sent via `Connection#send` with some level of abstraction; however, it is generally inconvenient to call these methods if you want to send packets to multiple people based on a given condition. Therefore, `PacketDistributor` contains a number of convenience implementations to send payloads to the client, and `ClientPacketDistributor` contains one method to send packets to the server (`sendToServer`).
+All payloads are sent via `Connection#send` with some level of abstraction; however, it is generally inconvenient to directly call these methods (e.g., sending payloads to multiple players matching a given condition). As such, NeoForge provides `PacketDistributor` and `ClientPacketDistributor`, which contain helpers to send payloads to the client and server, respectively, in certain scenarios.
 
 ```java
 // ON THE CLIENT
@@ -211,8 +240,9 @@ PacketDistributor.sendToPlayersTrackingChunk(serverLevel, chunkPos, new MyData(.
 PacketDistributor.sendToAllPlayers(new MyData(...));
 ```
 
-See the `PacketDistributor` and `ClientPacketDistributor` classes for more implementations.
+See the `PacketDistributor` and `ClientPacketDistributor` classes for additional methods.
 
 [configuration]: configuration-tasks.md
+[event]: ../concepts/events.md
 [sides]: ../concepts/sides.md
 [streamcodec]: streamcodecs.md

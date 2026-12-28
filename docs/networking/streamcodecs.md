@@ -35,27 +35,32 @@ Unless you are manually handling the buffer object, you will generally never cal
 
 `ByteBufCodecs` contains static instances of codecs for certain primitives and objects.
 
-| Stream Codec   | Java Type     |
-|----------------|---------------|
-| `BOOL`         | `Boolean`     |
-| `BYTE`         | `Byte`        |
-| `SHORT`        | `Short`       |
-| `INT`          | `Integer`     |
-| `LONG`         | `Long`        |
-| `FLOAT`        | `Float`       |
-| `DOUBLE`       | `Double`      |
-| `BYTE_ARRAY`   | `byte[]`\*    |
-| `LONG_ARRAY`   | `long[]`      |
-| `STRING_UTF8`  | `String`\*\*  |
-| `TAG`          | `Tag`         |
-| `COMPOUND_TAG` | `CompoundTag` |
-| `VECTOR3F`     | `Vector3fc`   |
-| `QUATERNIONF`  | `Quaternionfc`|
-| `GAME_PROFILE` | `GameProfile` |
+| Stream Codec   | Java Type      |
+|----------------|----------------|
+| `BOOL`         | `Boolean`      |
+| `BYTE`         | `Byte`         |
+| `SHORT`        | `Short`        |
+| `INT`          | `Integer`      |
+| `LONG`         | `Long`         |
+| `FLOAT`        | `Float`        |
+| `DOUBLE`       | `Double`       |
+| `BYTE_ARRAY`   | `byte[]`\*     |
+| `LONG_ARRAY`   | `long[]`       |
+| `BIT_SET`      | `BitSet`\*\*   |
+| `STRING_UTF8`  | `String`\*\*\* |
+| `TAG`          | `Tag`          |
+| `COMPOUND_TAG` | `CompoundTag`  |
+| `VECTOR3F`     | `Vector3fc`    |
+| `QUATERNIONF`  | `Quaternionfc` |
+| `GAME_PROFILE` | `GameProfile`  |
+| `INSTANT`      | `Instant`      |
+| `PATTERN`      | `Pattern`      |
 
 \* `byte[]` can be limited to a certain number of values via `ByteBufCodecs#byteArray`.
 
-\*\* `String` can be limited to a certain number of characters via `ByteBufCodecs#stringUtf8`.
+\*\* `BitSet` can be made a set size via `ByteBufCodecs#fixedBitSet`.
+
+\*\*\* `String` can be limited to a certain number of characters via `ByteBufCodecs#stringUtf8`.
 
 Additionally, there are some static instances that encode and decode primitives and objects using a different method.
 
@@ -63,7 +68,7 @@ Additionally, there are some static instances that encode and decode primitives 
 
 `UNSIGNED_SHORT` is an alternative of `SHORT` that is meant to be treated as an unsigned number. As numbers are signed in Java, unsigned shorts are sent and received as `Integer`s with the upper two bytes masked out.
 
-#### Variable-Sized Number
+#### Variable-Sized Numbers
 
 `VAR_INT` and `VAR_LONG` are stream codecs where the value is encoded to be as small as possible. This is done by encoding seven bits at a time, using the upper bit as a marker of whether there is more data for this number. Numbers between 0 and 2^28-1 for integers or 0 and 2^56-1 for longs will be sent shorter or equal to the number of bytes in a integer or long, respectively. If the values of your numbers are normally in this range and generally at the lower end of it, then these variable stream codecs should be used.
 
@@ -73,7 +78,7 @@ Additionally, there are some static instances that encode and decode primitives 
 
 #### Trusted Tags
 
-`TRUSTED_TAG` and `TRUSTED_COMPOUND_TAG` are variants of `TAG` and `COMPOUND_TAG`, respectively, that have an unlimited heap to decode the tag to, compared to the 2MiB limit of `TAG` and `COMPOUND_TAG`. Trusted tag stream codecs should ideally only be used in clientbound packets, such as what Vanilla does for [block entity data packet][blockentity] and [entity data serializers][entity].
+`TRUSTED_TAG` and `TRUSTED_COMPOUND_TAG` are variants of `TAG` and `COMPOUND_TAG`, respectively, that have an unlimited heap to decode the tag to, compared to the 2MiB limit of `TAG` and `COMPOUND_TAG`. Trusted tag stream codecs should only be used in clientbound packets, such as what Vanilla does for [block entity data packet][blockentity] and [entity data serializers][entity].
 
 If a different limit should be used, then a `NbtAccounter` can be supplied with the given size using `ByteBufCodecs#tagCodec` or `#compoundTagCodec`. An optional-wrapped `Tag` can also be obtained using `#optionalTagCodec`.
 
@@ -122,7 +127,7 @@ public static StreamCodec<ByteBuf, ExampleObject> STREAM_CODEC =
 
 ### Composites
 
-Stream codecs can read and write objects via `StreamCodec#composite`. Each composite stream codec defines a list of stream codecs and getters which are read/written in the order they are provided. `composite` has overloads up to twelve parameters.
+Stream codecs can read and write objects via `StreamCodec#composite`. Each composite stream codec defines a list of stream codecs and getters which are read/written in the order they are provided. `composite` has overloads up to fourteen parameters.
 
 Every two parameters in a `composite` represents the stream codec used to read/write the field and a getter to get the field to encode from the object. The final parameter is a function to create a new instance of the object when decoding.
 
@@ -212,7 +217,7 @@ A stream codec for collections can be generated from a object stream codec via `
 public static final StreamCodec<ByteBuf, Set<BlockPos>> COLLECTION_STREAM_CODEC =
     ByteBufCodecs.collection(
         HashSet::new, // Constructs a set with the specified capacity
-        BlockPos.STREAM_CODEC,
+        BlockPos.STREAM_CODEC, // The element codec
         256 // The set can only have up to 256 elements
     );
 ```
@@ -222,7 +227,7 @@ Another overload of `collection` can be specified with `StreamCodec#apply`.
 ```java
 public static final StreamCodec<ByteBuf, Set<BlockPos>> COLLECTION_STREAM_CODEC =
     BlockPos.STREAM_CODEC.apply(
-        ByteBufCodecs.collection(HashSet::new)
+        ByteBufCodecs.collection(HashSet::new, 256)
     );
 ```
 
@@ -244,8 +249,8 @@ A stream codec for a map of key and value objects can be generated using two str
 public static final StreamCodec<ByteBuf, Map<String, BlockPos>> MAP_STREAM_CODEC =
     ByteBufCodecs.map(
         HashMap::new, // Constructs a map with the specified capacity
-        ByteBufCodecs.STRING_UTF8,
-        BlockPos.STREAM_CODEC,
+        ByteBufCodecs.STRING_UTF8, // The key codec
+        BlockPos.STREAM_CODEC, // The value codec
         256 // The map can only have up to 256 elements
     );
 ```
@@ -287,6 +292,15 @@ public enum ExampleIdObject {
 // The stream codec would look like
 public static final StreamCodec<ByteBuf, ExampleIdObject> ID_STREAM_CODEC =
     ByteBufCodecs.idMapper(ExampleIdObject.BY_ID, ExampleIdObject::getId);
+```
+
+### Enums
+
+A stream codec for an enum is functionally a wrapper around an [id mapper][idmap] within `EnumStreamCodec`. These are created via `ByteBufCodecs#enumCodec` for integer ids that map all numbers within the length of the values to an index, or `sparseEnumCodec` for integer ids that do not.
+
+```java
+public static final StreamCodec<ByteBuf, ExampleIdObject> ENUM_STREAM_CODEC =
+    ByteBufCodecs.enumCodec(ExampleIdObject.class, ExampleIdObject::getId);
 ```
 
 ### Optional
@@ -333,7 +347,7 @@ public static final StreamCodec<RegistryFriendlyByteBuf, Holder<SoundEvent>> STR
 
 ### Holder Sets
 
-Tags or sets of holder wrapped registry objects can be sent using `holderSet`. This takes in a `ResourceKey` representing the registry the registry objects are in.
+Tags or sets of holder-wrapped registry objects can be sent using `holderSet`. This takes in a `ResourceKey` representing the registry the registry objects are in.
 
 ```java
 public static final StreamCodec<RegistryFriendlyByteBuf, HolderSet<Item>> HOLDER_SET_STREAM_CODEC =
@@ -365,10 +379,10 @@ A dispatch stream codec first attempts to read/write the type object. From there
 
 ```java
 // Define our object(s)
-public abstract class ExampleObject {
+public interface ExampleObject {
 
     // Define the method used to specify the object type for encoding
-    public abstract StreamCodec<? super RegistryFriendlyByteBuf, ? extends ExampleObject> streamCodec();
+    StreamCodec<? super RegistryFriendlyByteBuf, ? extends ExampleObject> streamCodec();
 }
 
 // Assume there is a ResourceKey<StreamCodec<? super RegistryFriendlyByteBuf, ? extends ExampleObject>> DISPATCH
@@ -385,4 +399,5 @@ public static final StreamCodec<RegistryFriendlyByteBuf, ExampleObject> DISPATCH
 [codecs]: ../datastorage/codecs.md
 [blockentity]: ../blockentities/index.md#syncing-on-block-update
 [entity]: ../entities/data.md
+[idmap]: #id-mapper
 [transformers]: ../datastorage/codecs.md#transformers
