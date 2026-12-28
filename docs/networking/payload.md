@@ -223,20 +223,20 @@ If the exception within the `CompletableFuture` is not handled, then it will be 
 All payloads are sent via `Connection#send` with some level of abstraction; however, it is generally inconvenient to directly call these methods (e.g., sending payloads to multiple players matching a given condition). As such, NeoForge provides `PacketDistributor` and `ClientPacketDistributor`, which contain helpers to send payloads to the client and server, respectively, in certain scenarios.
 
 ```java
-// ON THE CLIENT
+/* ON THE CLIENT */
 
 // Send payload to server
 ClientPacketDistributor.sendToServer(new MyData(...));
 
-// ON THE SERVER
+/* ON THE SERVER */
 
 // Send to one player (ServerPlayer serverPlayer)
 PacketDistributor.sendToPlayer(serverPlayer, new MyData(...));
 
-/// Send to all players tracking this chunk (ServerLevel serverLevel, ChunkPos chunkPos)
+// Send to all players tracking this chunk (ServerLevel serverLevel, ChunkPos chunkPos)
 PacketDistributor.sendToPlayersTrackingChunk(serverLevel, chunkPos, new MyData(...));
 
-/// Send to all connected players
+// Send to all connected players
 PacketDistributor.sendToAllPlayers(new MyData(...));
 ```
 
