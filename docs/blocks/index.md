@@ -24,7 +24,7 @@ public static final DeferredBlock<Block> MY_BLOCK = BLOCKS.register("my_block", 
 After registering the block, all references to the new `my_block` should use this constant. For example, if you want to check if the block at a given position is `my_block`, the code for that would look something like this:
 
 ```java
-level.getBlockState(position) // returns the blockstate placed in the given level (world) at the given position
+level.getBlockState(position) // Returns the blockstate placed in the given level (world) at the given position
     //highlight-next-line
     .is(MyBlockRegistrationClass.MY_BLOCK);
 ```
@@ -36,7 +36,7 @@ Do not call `new Block()` outside registration! As soon as you do that, things c
 
 - Blocks must be created while registries are unfrozen. NeoForge unfreezes registries for you and freezes them later, so registration is your time window to create blocks.
 - If you try to create and/or register a block when registries are frozen again, the game will crash and report a `null` block, which can be very confusing.
-- If you still manage to have a dangling block instance, the game will not recognize it while syncing and saving, and replace it with air.
+- If you still manage to have a dangling block instance, the game will not recognize it while syncing and saving, replacing it with air.
 :::
 
 ## Creating Blocks
@@ -57,8 +57,8 @@ For simple blocks which need no special functionality (think cobblestone, wooden
     - Stone has a destroy time of 1.5, dirt has 0.5, obsidian has 50, and bedrock has -1 (unbreakable).
 - `explosionResistance` - Determines the explosion resistance of the block.
     - Stone has an explosion resistance of 6.0, dirt has 0.5, obsidian has 1,200, and bedrock has 3,600,000.
-- `sound` - Sets the sound the block makes when it is punched, broken, or placed.
-    - The default value is `SoundType.STONE`. See the [Sounds page][sounds] for more details.
+- `sound` - Sets the key of the `BlockSoundSet` used when playing sounds on block interactions.
+    - The default value is `BlockSoundSets.STONE`. See [block sounds][blocksounds] for more details.
 - `lightLevel` - Sets the light emission of the block. Accepts a function with a `BlockState` parameter that returns a value between 0 and 15.
     - For example, glowstone uses `state -> 15`, and torches use `state -> 14`.
 - `friction` - Sets the friction (slipperiness) of the block.
@@ -75,90 +75,25 @@ public static final DeferredBlock<Block> MY_BETTER_BLOCK = BLOCKS.register(
         .setId(ResourceKey.create(Registries.BLOCK, registryName))
         .destroyTime(2.0f)
         .explosionResistance(10.0f)
-        .sound(SoundType.GRAVEL)
+        .sound(BlockSoundSets.GRAVEL)
         .lightLevel(state -> 7)
         //highlight-end
     ));
 ```
 
-For further documentation, see the source code of `BlockBehaviour.Properties`. For more examples, or to look at the values used by Minecraft, have a look at the `Blocks` class.
+For further documentation, see the source code of `BlockBehaviour.Properties`. For more examples, or to look at the values used by Minecraft, see the `Blocks` class.
 
 :::note
 It is important to understand that a block in the world is not the same thing as in an inventory. What looks like a block in an inventory is actually a `BlockItem`, a special type of [item] that places a block when used. This also means that things like the creative tab or the max stack size are handled by the corresponding `BlockItem`.
 
-A `BlockItem` must be registered separately from the block. This is because a block does not necessarily need an item, for example if it is not meant to be collected (as is the case with fire, for example).
+As a block does not necessarily need an item, for example if it is not meant to be collected (as is the case with fire), the `BlockItem` must be registered separately from the block.
 :::
 
 ### More Functionality
 
 Directly using `Block` only allows for very basic blocks. If you want to add functionality, like player interaction or a different hitbox, a custom class that extends `Block` is required. The `Block` class has many methods that can be overridden to do different things; see the classes `Block`, `BlockBehaviour` and `IBlockExtension` for more information. See also the [Using blocks][usingblocks] section below for some of the most common use cases for blocks.
 
-If you want to make a block that has different variants (think a slab that has a bottom, top, and double variant), you should use [blockstates]. And finally, if you want a block that stores additional data (think a chest that stores its inventory), a [block entity][blockentities] should be used. The rule of thumb here is that if you have a finite and reasonably small amount of states (= a few hundred states at most), use blockstates, and if you have an infinite or near-infinite amount of states, use a block entity.
-
-#### Block Types
-
-Block types are [`MapCodec`s][codec] used to serialize and deserialize a block object. This `MapCodec` is set via `BlockBehaviour#codec` and [registered][registration] to the block type registry. Currently, its only use is when the block list report is being generated. A block type should be created once for every subclass of `Block`. For example, `FlowerBlock#CODEC` represents the block type for most flowers while its subclass `WitherRoseBlock` has a separate block type.
-
-If the block subclass only takes in the `BlockBehaviour.Properties`, then `BlockBehaviour#simpleCodec` can be used to create the `MapCodec`.
-
-```java
-// For some block subclass
-public class SimpleBlock extends Block {
-    public SimpleBlock(BlockBehavior.Properties properties) {
-        // ...
-    }
-
-    @Override
-    public MapCodec<SimpleBlock> codec() {
-        return SIMPLE_CODEC.get();
-    }
-}
-
-// In some registration class
-public static final DeferredRegister<MapCodec<? extends Block>> REGISTRAR = DeferredRegister.create(BuiltInRegistries.BLOCK_TYPE, "yourmodid");
-
-public static final Supplier<MapCodec<SimpleBlock>> SIMPLE_CODEC = REGISTRAR.register(
-    "simple",
-    () -> BlockBehaviour.simpleCodec(SimpleBlock::new)
-);
-```
-
-If the block subclass contains more parameters, then [`RecordCodecBuilder#mapCodec`][codec] should be used to create the `MapCodec`, passing in `BlockBehaviour#propertiesCodec` for the `BlockBehaviour.Properties` parameter.
-
-```java
-// For some block subclass
-public class ComplexBlock extends Block {
-    public ComplexBlock(int value, BlockBehavior.Properties properties) {
-        // ...
-    }
-
-    @Override
-    public MapCodec<ComplexBlock> codec() {
-        return COMPLEX_CODEC.get();
-    }
-
-    public int getValue() {
-        return this.value;
-    }
-}
-
-// In some registration class
-public static final DeferredRegister<MapCodec<? extends Block>> REGISTRAR = DeferredRegister.create(BuiltInRegistries.BLOCK_TYPE, "yourmodid");
-
-public static final Supplier<MapCodec<ComplexBlock>> COMPLEX_CODEC = REGISTRAR.register(
-    "simple",
-    () -> RecordCodecBuilder.mapCodec(instance ->
-        instance.group(
-            Codec.INT.fieldOf("value").forGetter(ComplexBlock::getValue),
-            BlockBehaviour.propertiesCodec() // represents the BlockBehavior.Properties parameter
-        ).apply(instance, ComplexBlock::new)
-    )
-);
-```
-
-:::note
-Although block types are basically unused at the moment, it is expected to become more important in the future as Mojang continues moving towards a codec-centered structure.
-:::
+If you want to make a block that has different variants (think a slab that has a bottom, top, and double variant), you should use [blockstate properties][blockstates]. If you want a block that stores additional data (think a chest that stores its inventory), a [block entity][blockentities] should be used instead. The rule of thumb here is if you have a finite and reasonably small number of states (= a few hundred states at most), use blockstate properties, and if you have an infinite or near-infinite amount of states, use a block entity.
 
 ### `DeferredRegister.Blocks` helpers
 
@@ -222,7 +157,7 @@ For all of the above, also reference the files and data generators of similar va
 
 ## Using Blocks
 
-Blocks are very rarely directly used to do things. In fact, probably two of the most common operations in all of Minecraft - getting the block at a position, and setting a block at a position - use blockstates, not blocks. The general design approach is to have the block define behavior, but have the behavior actually run through blockstates. Due to this, `BlockState`s are often passed to methods of `Block` as a parameter. For more information on how blockstates are used, and on how to get one from a block, see [Using Blockstates][usingblockstates].
+Blocks are very rarely directly used to do things. In fact, probably two of the most common operations in all of Minecraft - getting the block at a position, and setting a block at a position - use blockstates, not blocks. The general design approach is to have the block define behavior, but have the behavior actually run through blockstates. Due to this, `BlockState`s are often passed to the methods of `Block` as a parameter. For more information on how blockstates are used, and on how to get one from a block, see [Using Blockstates][usingblockstates].
 
 In several situations, multiple methods of `Block` are used at different times. The following subsections list the most common block-related pipelines. Unless specified otherwise, all methods are called on both logical sides and should return the same result on both sides.
 
@@ -230,10 +165,10 @@ In several situations, multiple methods of `Block` are used at different times. 
 
 Block placement logic is called from `BlockItem#useOn` (or some subclass's implementation thereof, such as in `PlaceOnWaterBlockItem`, which is used for lily pads). For more information on how the game gets there, see [Right-Clicking Items][rightclick]. In practice, this means that as soon as a `BlockItem` is right-clicked (for example a cobblestone item), this behavior is called.
 
-- Several prerequisites are checked, for example that you are not in spectator mode, that all required feature flags for the block are enabled or that the target position is not outside the world border. If at least one of these checks fails, the pipeline ends.
+- Several prerequisites are checked, for example that you are not in spectator mode, that all required feature flags for the block are enabled, or that the target position is not outside the world border. If at least one of these checks fails, the pipeline ends.
 - `BlockBehaviour#canBeReplaced` is called for the block currently at the position where the block is attempted to be placed. If it returns `false`, the pipeline ends. Prominent cases that return `true` here are tall grass or snow layers.
-- `Block#getStateForPlacement` is called. This is where, depending on the context (which includes information like the position, the rotation and the side the block is placed on), different block states can be returned. This is useful for example for blocks that can be placed in different directions.
-- `BlockBehaviour#canSurvive` is called with the blockstate obtained in the previous step. If it returns `false`, the pipeline ends.
+- `Block#getStateForPlacement` is called. This is where, depending on the context (which includes information like the position, the rotation and the side the block is placed on), different block states can be returned. This is useful for blocks that can be placed in different directions.
+- If `BlockItem#mustSurvive` is `false`, then `BlockBehaviour#canSurvive` is called with the blockstate obtained in the previous step. If it returns `false`, the pipeline ends.
 - The blockstate is set into the level via a `Level#setBlock` call.
     - In that `Level#setBlock` call, `BlockBehaviour#onPlace` is called.
 - `Block#setPlacedBy` is called.
@@ -266,26 +201,30 @@ The following subsections further break down these stages into actual method cal
 
 - Several prerequisites are checked, for example that you are not in spectator mode, that all required feature flags for the `ItemStack` in your main hand are enabled or that the block in question is not outside the world border. If at least one of these checks fails, the pipeline ends.
 - `PlayerInteractEvent.LeftClickBlock` is fired. If the event is canceled, the pipeline ends.
-    - Note that when the event is canceled on the client, no packets are sent to the server and thus no logic runs on the server.
-    - However, canceling this event on the server will still cause client code to run, which can lead to desyncs!
-- `BlockBehaviour#attack` is called.
+    - The event should be canceled on both [sides]; otherwise, a desync could occur on the client or server.
+- `BlockBehaviour#attack` is called if `LeftClickBlock` is not canceled and `#getUseBlock` is not `TriState#FALSE`.
+- If `LeftClickBlock` is canceled or `#getUseItem` is `TriState#FALSE`, the pipeline ends.
+- If `BlockBehaviour#getDestroyProgress` is greater than 1.0 (i.e. completed, i.e. the block should be broken), the "initiating" stage is exited and the "actually breaking" stage is entered.
+- Else, `Level#destroyBlockProgress` is notified of the destroy progress to pass to the render state during extraction.
 
 #### The "Mining" Stage
 
-- `PlayerInteractEvent.LeftClickBlock` is fired. If the event is canceled, the pipeline moves to the "finishing" stage.
-    - Note that when the event is canceled on the client, no packets are sent to the server and thus no logic runs on the server.
-    - However, canceling this event on the server will still cause client code to run, which can lead to desyncs!
+- The destroy target is checked to make sure it is the same position and `IItemExtension#shouldCauseBlockBreakReset` returns `false`. If either of these checks fail, the "mining" stage is exited and the "initiating" stage is entered.
 - `BlockBehaviour#getDestroyProgress` is called and added to the internal destroy progress counter.
     - `BlockBehaviour#getDestroyProgress` returns a float value between 0 and 1, representing how much the destroy progress counter should be increased every tick.
-- The progress overlay (cracking texture) is updated accordingly.
+- `PlayerInteractEvent.LeftClickBlock` is fired with the `CLIENT_HOLD` action. If the event is canceled or `#getUseItem` is `TriState#FALSE`, then the pipeline exits.
+    - This event is only fired on the client. Canceling it will leave the player infinitely mining the block if there are no interruptions.
+        - This will not show visually as the level is not notified of the destroy progress before exiting.
 - If the destroy progress is greater than 1.0 (i.e. completed, i.e. the block should be broken), the "mining" stage is exited and the "actually breaking" stage is entered.
+- `Level#destroyBlockProgress` is notified of the destroy progress to pass to the render state during extraction.
 
 #### The "Actually Breaking" Stage
 
 - `Item#canDestroyBlock` is called. If it returns `false` (determining that the block should not be broken), the pipeline moves to the "finishing" stage.
+- `Player#blockActionRestricted` is called. This determines whether the current player cannot break the block. If `true`, the pipeline moves to the "finishing" stage.
 - `Player#canUseGameMasterBlocks` is called if the block is an instance of `GameMasterBlock`. This determines whether the player has the ability to destroy creative-only blocks. If `false`, the pipeline moves to the "finishing" stage.
-- Server-only: `Player#blockActionRestricted` is called. This determines whether the current player cannot break the block. If `true`, the pipeline moves to the "finishing" stage.
-- Server-only: `BlockEvent.BreakEvent` is fired. If canceled, the pipeline moves to the "finishing" stage. The initial canceled state is determined by the above three methods.
+- `BreakBlockEvent` is fired. If canceled, the pipeline moves to the "finishing" stage. The initial canceled state is determined by the above three methods.
+    - Server-only: If canceled and `#shouldNotifyClient` returns `true`, then the client is notified and set to the original block state.
 - `Block#playerWillDestroy` is called.
 - Server-only: `IBlockExtension#canHarvestBlock` is called. This determines whether the block can be harvested, i.e. broken with drops. This will be ignored if `Player#preventsBlockDrops` returns true.
     - Server-only: `PlayerEvent.HarvestCheck` is fired if `IBlockExtension#canHarvestBlock` is not overridden without its super call. If `HarvestCheck#canHarvest` returns `false`, then `Block#playerDestroy` will not be called, preventing any resources or experience from dropping.
@@ -296,8 +235,10 @@ The following subsections further break down these stages into actual method cal
     - `Block#destroy` is called if `IBlockExtension#onDestroyedByPlayer` returns `true`.
 - Server-only: If the previous call to `IBlockExtension#canHarvestBlock` and `IBlockExtension#onDestroyedByPlayer` return `true`, then `Block#playerDestroy` is called.
     - Server-only: `Block#dropResources` is called. This determines what drops from the block when mined, including experience.
-        - Server-only: `BlockDropsEvent` is fired. If the event is canceled, then nothing is dropped when the block breaks. Otherwise, every `ItemEntity` in `BlockDropsEvent#getDrops` is added to the current level. Additionally, `Block#popExperience` is called if `getDroppedExperience` is greater than 0.
-            - Server-only: `IBlockExtension#getExpDrop` is called, augmented by `EnchantmentHelper#processBlockExperience`. This is the initial value set for `BlockDropsEvent#getDroppedExperience` before potentally being modified.
+        - Server-only: `BlockDropsEvent` is fired. If the event is canceled, then nothing is dropped when the block breaks. Otherwise, every `ItemEntity` in `BlockDropsEvent#getDrops` is added to the current level.
+            - Server-only: `Block#spawnAfterBreak` is called.
+                - This is where any experience is dropped, usually through `Block#tryDropExperience`, which takes the initial range, samples it, potentially modifies it through `EnchantmentHelper#processBlockExperience`, and then drops the XP via `Block#popExperience` if greater than 0.
+            - Server-only: `Block#popExperience` is called if `BlockDropsEvent#getDroppedExperience` is greater than 0.
 - Server-only: `PlayerDestroyItemEvent` is fired if the item used to mine the block broke at any point in the above process.
 
 #### Mining Speed
@@ -325,17 +266,12 @@ if (player.hasEffect(MobEffects.HASTE) || player.hasEffect(MobEffects.CONDUIT_PO
 }
 // Apply slowness effect.
 if (player.hasEffect(MobEffects.MINING_FATIGUE)) {
-    destroySpeed *= switch (player.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()) {
-        case 0 -> 0.3F;
-        case 1 -> 0.09F;
-        case 2 -> 0.0027F;
-        default -> 8.1E-4F;
-    };
+    destroySpeed *= Math.pow(0.3, player.getEffect(MobEffects.MINING_FATIGUE).getAmplifier() + 1);
 }
 // Add the minecraft:block_break_speed attribute as a multiplicative modifier.
 destroySpeed *= player.getAttributeValue(Attributes.BLOCK_BREAK_SPEED);
-// If the player is underwater, apply the underwater mining speed penalty multiplicatively.
-if (player.isEyeInFluid(FluidTags.WATER)) {
+// If the player is submerged in fluid with reduced mining speed, apply a penalty multiplicatively.
+if (player.isEyeInFluidMatching(player, (p, fluid, _) -> fluid.value().isReducedMiningSpeed(p))) {
     destroySpeed *= player.getAttributeValue(Attributes.SUBMERGED_MINING_SPEED);
 }
 // If the player is trying to break a block in mid-air, make the player mine 5 times slower.
@@ -362,13 +298,13 @@ Ticking is a mechanism that updates (ticks) parts of the game every 1 / 20 secon
 
 #### Weather Ticking
 
-Weather ticking is handled by `Block#handlePrecipitation` and runs independent of regular ticking. It is called only on the server, only when it is raining in some form, with a 1 in 16 chance. This is used for example by cauldrons that fill during rain or snowfall.
+Weather ticking is handled by `Block#handlePrecipitation` and runs independent of regular ticking. It is called only on the server, only when it is raining in some form, with a 1 in 48 chance for some random top-layer block in the chunk. How many times the precipitation is called per tick depends on `GameRules#RANDOM_TICK_SPEED`, with a default of 3. This is used for example by cauldrons that fill during rain or snowfall.
 
 #### Random Ticking
 
 The random tick system runs independent of regular ticking. Random ticks must be enabled through the `BlockBehaviour.Properties` of the block by calling the `BlockBehaviour.Properties#randomTicks()` method. This enables the block to be part of the random ticking mechanic.
 
-Random ticks occur every tick for a set amount of blocks in a chunk. That set amount is defined through the `randomTickSpeed` gamerule. With its default value of 3, every tick, 3 random blocks from the chunk are chosen. If these blocks have random ticking enabled, then their respective `BlockBehaviour#randomTick` methods are called.
+Random ticks occur for each section (a cube of 4x4x4 blocks) in a chunk, selecting a set amount of blocks based on `GameRules#RANDOM_TICK_SPEED`, with a default of 3. If the selected blocks have random ticking enabled, then their respective `BlockBehaviour#randomTick` methods are called.
 
 Random ticking is used by a wide range of mechanics in Minecraft, such as plant growth, ice and snow melting, or copper oxidizing.
 
@@ -376,9 +312,9 @@ Random ticking is used by a wide range of mechanics in Minecraft, such as plant 
 [attributes]: ../entities/attributes.md
 [below]: #deferredregisterblocks-helpers
 [blockentities]: ../blockentities/index.md
+[blocksounds]: sounds.md
 [blockstates]: states.md
 [bsfile]: ../resources/client/models/index.md#blockstate-files
-[codec]: ../datastorage/codecs.md#records
 [datagen]: ../resources/index.md#data-generation
 [i18n]: ../resources/client/i18n.md
 [item]: ../items/index.md
@@ -386,9 +322,8 @@ Random ticking is used by a wide range of mechanics in Minecraft, such as plant 
 [loottable]: ../resources/server/loottables/index.md
 [model]: ../resources/client/models/index.md
 [registration]: ../concepts/registries.md#methods-for-registering
-[resources]: ../resources/index.md#assets
 [rightclick]: ../items/interactions.md#right-clicking-an-item
-[sounds]: ../resources/client/sounds.md
+[sides]: ../concepts/sides.md
 [tags]: ../resources/server/tags.md
 [textures]: ../resources/client/textures.md
 [tool]: ../items/tools.md
