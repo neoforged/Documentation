@@ -63,10 +63,10 @@ The second part of the registration method indicates what direction the payload 
 
 Each registration method can be broken into what phase the payload can be used for, and in which direction (logical server or client) the packet can be sent.
 
-| If the Method Ends With | Payload Direction |
-|:-----------------------:|:-----------------:|
-| `*ToServer`             | Client -> Server  |
-| `*ToClient`             | Server -> Client  |
+| If the Method Ends With | Payload Direction  |
+|:-----------------------:|:------------------:|
+| `*ToServer`             | Client -> Server   |
+| `*ToClient`             | Server -> Client   |
 | `*Bidirectional`        | Client \<-> Server |
 
 For example, if registering a payload to be sent during gameplay in either direction:
