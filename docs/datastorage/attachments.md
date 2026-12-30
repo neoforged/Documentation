@@ -8,7 +8,7 @@ The data attachment system allows mods to attach and store additional data on bl
 _To store additional level data, you can use [SavedData][saveddata]._
 
 :::note
-Data attachments for item stacks have been superceeded by vanilla's [data components][datacomponents].
+Data attachments for item stacks have been superseded by vanilla's [data components][datacomponents].
 :::
 
 ## Creating an attachment type
@@ -78,10 +78,10 @@ player.setData(MANA, player.getData(MANA) + 10);
 ```
 
 :::important
-Usually, block entities and chunks need to be marked as dirty when they are modified (with `setChanged` and `setUnsaved(true)`). This is done automatically for calls to `setData`:
+Usually, block entities and chunks need to be marked as dirty when they are modified (with `BlockEntity#setChanged` and `ChunkAccess#markUnsaved`). This is done automatically for calls to `setData`:
 
 ```java
-chunk.setData(MANA, chunk.getData(MANA) + 10); // will call setUnsaved automatically
+chunk.setData(MANA, chunk.getData(MANA) + 10); // will call markUnsaved automatically
 ```
 
 but if you modify some data that you obtained from `getData` (including a newly created default instance) then you must mark block entities and chunks as dirty explicitly:
@@ -89,7 +89,7 @@ but if you modify some data that you obtained from `getData` (including a newly 
 ```java
 var mana = chunk.getData(MUTABLE_MANA);
 mana.set(10);
-chunk.setUnsaved(true); // must be done manually because we did not use setData
+chunk.markUnsaved(); // must be done manually because we did not use setData
 ```
 :::
 
@@ -97,7 +97,7 @@ chunk.setUnsaved(true); // must be done manually because we did not use setData
 
 To sync block entity, chunk, level, or entity attachments to a client, you can implement `sync` in the builder. Attachments are then sent to the client when the attachment is default-created through `AttachmentHolder#getData`, updated through `AttachmentHolder#setData`, or removed through `AttachmentHolder#removeData`. If the data should be sent at other times, then `AttachmentHolder#syncData` can be called with the `AttachmentType` to sync.
 
-`AttachmentType.Builder#sync` has three overloads; however, they each create an `AttachmentSyncHandler<T>`, where `T` is the type of the data attachment. The handler has three methods: two to `read` and `write` to the network, and one to determine whether a given player can see the data broadcasted by the holder (`sendToPlayer`). The sync handler is ignored if the data attachment is removed.
+`AttachmentType.Builder#sync` has three overloads, each creating an `AttachmentSyncHandler<T>`, where `T` is the type of the data attachment. The handler has three methods: two to `read` and `write` to the network, and one to determine whether a given player can see the data broadcasted by the holder (`sendToPlayer`). The sync handler is ignored if the data attachment is removed.
 
 ```java
 public class ExampleSyncHandler implements AttachmentSyncHandler<ExampleData> {
@@ -184,9 +184,9 @@ Using the `StreamCodec` overloads means that the entire data attachment will be 
 
 ## Copying data on player death
 
-By default, [entity] data attachments are not copied on player death. To automatically copy an attachment on player death, set `copyOnDeath` in the attachment builder.
+By default, [entity] data attachments are not copied on player death or living conversion. To automatically copy an attachment in these cases, set `copyOnDeath` in the attachment builder.
 
-More complex handling can be implemented via `PlayerEvent.Clone` by reading the data from the original entity and assigning it to the new entity. In this event, the `#isWasDeath` method can be used to distinguish between respawning after death and returning from the End. This is important because the data will already exist when returning from the End, so care has to be taken to not duplicate values in this case.
+For player death, more complex handling can be implemented via `PlayerEvent.Clone` by reading the data from the original entity and assigning it to the new entity. In this event, the `#isWasDeath` method can be used to distinguish between respawning after death and returning from the End. This is important because the data will already exist when returning from the End, so care has to be taken to not duplicate values in this case.
 
 For example:
 

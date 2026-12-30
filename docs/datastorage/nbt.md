@@ -39,15 +39,13 @@ Like in JSON, all NBT objects are children of an enclosing object. So let's crea
 CompoundTag tag = new CompoundTag();
 ```
 
-We can now put our data into that tag:
+We can now put our data into that tag using it's associated type putter:
 
 ```java
 tag.putInt("Color", 0xffffff);
 tag.putString("Level", "minecraft:overworld");
 tag.putDouble("IAmRunningOutOfIdeasForNamesHere", 1d);
 ```
-
-Several helpers exist here, for example, `putIntArray` also has a convenience method that takes a `List<Integer>` in addition to the standard variant that takes an `int[]`.
 
 Of course, we can also get values from that tag:
 
@@ -57,7 +55,7 @@ Optional<String> level = tag.getString("Level");
 Optional<Double> d = tag.getDouble("IAmRunningOutOfIdeasForNamesHere");
 ```
 
-As it is unknown whether the tag is present or not, the values returned are optional-wrapped. A default can be specified using one of the `*Or*` methods for primitive types. `ListTag`s can be defaulted via `getListOrEmpty` while `CompoundTag`s via `getCompoundOrEmpty`. Primitive array types have no `*Or*` equivalent.
+As it is unknown whether the tag is present or not, the values returned are optional-wrapped. A default can be specified using one of the `*Or*` methods for primitive types. `ListTag`s can be defaulted via `getListOrEmpty`, and `CompoundTag`s via `getCompoundOrEmpty`. Primitive array types have no `*Or*` equivalent.
 
 ```java
 int color = tag.getIntOr("Color", 0xffffff);
@@ -65,10 +63,9 @@ String level = tag.getStringOr("Level", "minecraft:overworld");
 double d = tag.getDoubleOr("IAmRunningOutOfIdeasForNamesHere", 1d);
 ```
 
+All tag types implement the `Tag` interface. Most tag types besides `CompoundTag` are typically internal, for example `ByteTag` or `StringTag`, though the direct `CompoundTag#get` and `#put` methods can work with them if you ever stumble across some.
 
-All tag types implement the `Tag` interface. Most tag types besides `CompoundTag` are mostly internal, for example `ByteTag` or `StringTag`, though the direct `CompoundTag#get` and `#put` methods can work with them if you ever stumble across some.
-
-There is one obvious exception, though: `ListTag`s. Working with these is special because these are associated with some tag type, computed internally:
+There is one obvious exception, though: `ListTag`s. The elements stored within are associated with some tag type, computed internally:
 
 ```java
 ListTag newList = new ListTag();

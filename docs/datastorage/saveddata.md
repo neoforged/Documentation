@@ -25,7 +25,7 @@ public class ExampleSavedData extends SavedData {
 
 ## `SavedDataType`
 
-As the `SavedData` is simply an object, there needs to be some sort of associated identifier. Additionally, we also need to read and write the data to disk. This is where the `SavedDataType` comes in. It takes in the identifier of the saved data, a default constructor for when no data is present, and a [codec] used to encode and decode the data. The identifier is treated as the path location within the associated world folder and any level dimensions like so:
+As the `SavedData` is simply an object, there needs to be some sort of associated identifier. Additionally, we also need to read and write the data to disk. This is where the `SavedDataType` comes in. It takes in the identifier of the saved data, a default `Supplier` constructor for when no data is present, and a [codec] used to encode and decode the data. The identifier is treated as the path location within the associated world folder and any level dimensions like so:
 
 - `./<world_folder>/data/<identifier_namespace>/<identifier_path>.dat` for the server data
 - `./<world_folder>/dimensions/<level_namespace>/<level_path>/data/<identifier_namespace>/<identifier_path>.dat` for individual level data
@@ -36,66 +36,30 @@ Any missing directories will be created, including those used as part of the ide
 There is an additional fourth parameter for the `DataFixTypes`, but as NeoForge does not support data fixers, all vanilla use cases have been patched to allow null values.
 :::
 
-There are two variations of the `SavedDataType` constructor. The first takes in a simple `Supplier` for the constructor and a regular `Codec` for the disk handling. However, if you want to store the current `ServerLevel` or world seed, there is a NeoForge-added overload that takes in a `SavedDataType.Factory` for both, supplying a `ServerLevel`.
-
 ```java
 // For some saved data implementation
-public class NoContextExampleSavedData extends SavedData {
+public class ExampleSavedData extends SavedData {
 
-    public static final SavedDataType<NoContextExampleSavedData> ID = new SavedDataType<>(
+    public static final SavedDataType<ExampleSavedData> ID = new SavedDataType<>(
         // The identifier of the saved data
         // Used as the path within the `data` folder
         Identifier.fromNamespaceAndPath("examplemod", "example"),
         // The initial constructor
-        NoContextExampleSavedData::new,
+        ExampleSavedData::new,
         // The codec used to serialize the data
         RecordCodecBuilder.create(instance -> instance.group(
             Codec.INT.fieldOf("val1").forGetter(sd -> sd.val1),
             BuiltInRegistries.BLOCK.byNameCodec().fieldOf("val2").forGetter(sd -> sd.val2)
-        ).apply(instance, NoContextExampleSavedData::new))
+        ).apply(instance, ExampleSavedData::new))
     );
 
     // Initial constructor
-    public NoContextExampleSavedData() {
+    public ExampleSavedData() {
         // ...
     }
 
     // Data constructor
-    public NoContextExampleSavedData(int val1, Block val2) {
-        // ...
-    }
-
-    public void foo() {
-        // Change data in saved data
-        // Call set dirty if data changes
-        this.setDirty();
-    }
-}
-
-// For some saved data implementation
-public class ContextExampleSavedData extends SavedData {
-
-    public static final SavedDataType<ContextExampleSavedData> ID = new SavedDataType<>(
-        // The identifier of the saved data
-        // Used as the path within the `data` folder
-        Identifier.fromNamespaceAndPath("examplemod", "example"),
-        // The initial constructor
-        ContextExampleSavedData::new,
-        // The codec used to serialize the data
-        level -> RecordCodecBuilder.create(instance -> instance.group(
-            RecordCodecBuilder.point(level),
-            Codec.INT.fieldOf("val1").forGetter(sd -> sd.val1),
-            BuiltInRegistries.BLOCK.byNameCodec().fieldOf("val2").forGetter(sd -> sd.val2)
-        ).apply(instance, ContextExampleSavedData::new))
-    );
-
-    // Initial constructor
-    public ContextExampleSavedData(ServerLevel level) {
-        // ...
-    }
-
-    // Data constructor
-    public ContextExampleSavedData(ServerLevel level, int val1, Block val2) {
+    public ExampleSavedData(int val1, Block val2) {
         // ...
     }
 
@@ -115,7 +79,7 @@ Any `SavedData` is loaded and/or attached to a level or server dynamically. As s
 
 ```java
 // In some method with access to the SavedDataStorage
-netherDataStorage.computeIfAbsent(ContextExampleSavedData.ID);
+ExampleSavedData data = netherDataStorage.computeIfAbsent(ExampleSavedData.ID);
 ```
 
 If a SD is not specific to a level, the SD should be attached to the `MinecraftServer` via `MinecraftServer#getDataStorage`.
