@@ -67,7 +67,7 @@ Each registration method can be broken into what phase the payload can be used f
 |:-----------------------:|:-----------------:|
 | `*ToServer`             | Client -> Server  |
 | `*ToClient`             | Server -> Client  |
-| `*Bidirectional`        | Client <-> Server |
+| `*Bidirectional`        | Client \<-> Server |
 
 For example, if registering a payload to be sent during gameplay in either direction:
 
