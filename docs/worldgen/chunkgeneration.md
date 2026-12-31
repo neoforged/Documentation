@@ -1,12 +1,12 @@
 # Chunk Generation
 
-A chunk is not generated in one pass. Instead, generation is split into 12 stages, each represented by a `ChunkStatus` in `net.minecraft.world.level.chunk.status`. A chunk moves through the stages in a fixed order, and what a modder can read or modify depends on the stage currently running. The stages are, in order: `EMPTY`, `STRUCTURE_STARTS`, `STRUCTURE_REFERENCES`, `BIOMES`, `NOISE`, `SURFACE`, `CARVERS`, `FEATURES`, `INITIALIZE_LIGHT`, `LIGHT`, `SPAWN` and `FULL`. They are registered to the `minecraft:chunk_status` registry (`BuiltInRegistries#CHUNK_STATUS`) using lowercase names, for example `structure_starts`.
+A chunk is not generated in one pass. Instead, generation is split into 11 stages, each represented by a `ChunkStatus` in `net.minecraft.world.level.chunk.status`. A chunk moves through the stages in a fixed order, and what a modder can read or modify depends on the stage currently running. The stages are, in order: `EMPTY`, `STRUCTURE_STARTS`, `STRUCTURE_REFERENCES`, `NOISE_BIOMES`, `BIOMES`, `TERRAIN`, `FEATURES`, `INITIALIZE_LIGHT`, `LIGHT`, `SPAWN` and `FULL`. They are registered to the `minecraft:chunk_status` registry (`BuiltInRegistries#CHUNK_STATUS`) using lowercase names, for example `structure_starts`.
 
 Every chunk before `FULL` is a `ProtoChunk`. At `FULL`, the chunk is converted into a `LevelChunk`, which is the chunk players and entities interact with.
 
 ## Generation and Loading
 
-What each stage needs is defined in `ChunkPyramid`. `ChunkPyramid#GENERATION_PYRAMID` is used for new chunks, and runs all stages. `ChunkPyramid#LOADING_PYRAMID` is used for chunks loaded from disk. In the loading pyramid, only `STRUCTURE_STARTS` (which only calls `ServerLevel#onStructureStartsAvailable` for the saved structure starts), `INITIALIZE_LIGHT`, `LIGHT` and `FULL` do any work. The other stages pass the chunk through unchanged.
+What each stage needs is defined in `ChunkPyramid`. `ChunkPyramid#GENERATION_PYRAMID` is used for new chunks, and runs all stages. `ChunkPyramid#LOADING_PYRAMID` is used for chunks loaded from disk. In the loading pyramid, only `STRUCTURE_STARTS` (which only calls `ServerLevel#onStructureStartsAvailable` for the saved structure starts), `FEATURES` (which only sets the noise biome chunk to `null` via `ProtoChunk#setNoiseBiomeChunk`), `INITIALIZE_LIGHT`, `LIGHT` and `FULL` do any work. The other stages pass the chunk through unchanged.
 
 This page describes the generation pyramid.
 
@@ -17,12 +17,12 @@ Each stage is a `ChunkStep`, which declares the task to run along with the follo
 - **Dependencies:** The minimum `ChunkStatus` that the surrounding chunks must have reached before the stage runs on the chunk being generated. Dependencies are given per chessboard (Chebyshev) distance: distance 0 is the chunk being generated, distance 1 is the ring of 8 chunks around it, and distance N is the ring of chunks N chunks away. Every stage after `EMPTY` requires the chunk itself to have reached the previous status.
 - **Write radius:** The maximum distance, in chunks, from the chunk being generated at which blocks may be set. The limit applies to the x and z axes separately. A value of -1 means that no blocks may be set through the region at all.
 
-Most stages run against a `WorldGenRegion`, a `WorldGenLevel` centered on the chunk being generated. The region enforces the declared dependencies and write radius:
+Most stages run against a `WorldGenRegion`: a `WorldGenLevel` centered on the chunk being generated. The region enforces the declared dependencies and write radius:
 
 - `WorldGenRegion#getChunk` throws a `ReportedException` ("Requested chunk unavailable during world generation") if the chunk is farther away than the dependency radius, or if a status later than the one guaranteed at that distance is requested. Methods such as `#getBlockState`, `#getFluidState` and heightmap queries go through `#getChunk`, so reading outside of the range crashes.
 - Reading blocks from a neighbor that is only guaranteed to be at an earlier status does not crash. The neighbor returns whatever it has so far. For example, a neighbor that has only reached `BIOMES` has no terrain blocks yet.
 - `WorldGenRegion#setBlock` does not throw when the position is outside of the write radius. Instead, it logs the error "Detected setBlock in a far chunk" and returns `false`, and the block is not placed.
-- Asking a `ProtoChunk` for its biomes (`#getNoiseBiome`) before it has reached `BIOMES` throws an `IllegalStateException`.
+- Asking a `ProtoChunk` for its biomes (`#getBiome`) before it has reached `BIOMES` throws an `IllegalStateException`.
 
 :::tip
 If a `WorldGenLevel` is available during generation, such as the one returned by `FeaturePlaceContext#level` for features or the one passed as the first parameter of `StructurePiece#postProcess` for structure pieces, use it to read and write blocks instead of the `ServerLevel`. The chunks being generated are still `ProtoChunk`s that have not reached `FULL`, so their blocks cannot be read through the `ServerLevel` yet: methods such as `ServerLevel#getBlockState` request the chunk at `FULL`, and when called from a worldgen thread, `ServerChunkCache#getChunk` waits for the main thread to load or generate the chunk up to that status. The `WorldGenLevel` provides access to the chunks that are available at the current stage instead.
@@ -34,14 +34,13 @@ The following table summarizes the requirements of each stage in the generation 
 |------------------------|--------------------------------------------------------------|--------------|
 | `STRUCTURE_STARTS`     | 0: `EMPTY`                                                   | -1           |
 | `STRUCTURE_REFERENCES` | 0-8: `STRUCTURE_STARTS`                                      | -1           |
-| `BIOMES`               | 0: `STRUCTURE_REFERENCES`; 1-8: `STRUCTURE_STARTS`           | -1           |
-| `NOISE`                | 0-1: `BIOMES`; 2-8: `STRUCTURE_STARTS`                       | 0            |
-| `SURFACE`              | 0: `NOISE`; 1: `BIOMES`; 2-8: `STRUCTURE_STARTS`             | 0            |
-| `CARVERS`              | 0: `SURFACE`; 1-8: `STRUCTURE_STARTS`                        | 0            |
-| `FEATURES`             | 0-1: `CARVERS`; 2-8: `STRUCTURE_STARTS`                      | 1            |
+| `NOISE_BIOMES`         | 0: `STRUCTURE_REFERENCES`; 1-8: `EMPTY`                      | -1           |
+| `BIOMES`               | 0-1: `NOISE_BIOMES`                                          | -1           |
+| `TERRAIN`              | 0: `BIOMES`; 1-8: `STRUCTURE_STARTS`                         | 0            |
+| `FEATURES`             | 0-1: `TERRAIN`; 2-8: `STRUCTURE_STARTS`                      | 1            |
 | `INITIALIZE_LIGHT`     | 0: `FEATURES`                                                | -1           |
 | `LIGHT`                | 0-1: `INITIALIZE_LIGHT`                                      | -1           |
-| `SPAWN`                | 0: `LIGHT`; 1: `BIOMES`                                      | -1           |
+| `SPAWN`                | 0: `LIGHT`; 1: `FEATURES`                                    | -1           |
 | `FULL`                 | 0: `SPAWN`                                                   | -1           |
 
 The 8 chunk distance matches `ChunkStatus#MAX_STRUCTURE_DISTANCE`.
@@ -64,25 +63,21 @@ No `WorldGenRegion` is created for this stage. The generator receives the chunk 
 
 Because the search area extends 8 chunks in each direction, a structure start can only be referenced from chunks within 8 chunks of its own chunk, and can therefore only place blocks in those chunks. No blocks can be set in this stage.
 
+### `NOISE_BIOMES`
+
+`ChunkGenerator#createNoiseBiomes` fills the chunk's noise biomes from the biome source. For `MultiNoiseBiomeSource`, it generates the biomes using the density functions and climate parameter list. Noise biomes are stored per chunk section in a 4x4x4 grid, so there is one noisebiome per 4x4x4 block cell. These cells are addressed by quart positions (see `QuartPos`). No blocks can be set.
+
 ### `BIOMES`
 
-`ChunkGenerator#createBiomes` fills the chunk's biomes from the biome source. Biomes are stored per chunk section in a 4x4x4 grid, so there is one biome per 4x4x4 block cell. These cells are addressed by quart positions (see `QuartPos`). No blocks can be set.
+`ChunkGenerator#createBiomes` fills in the chunk's actual biomes using the generated noise biomes by upscaling the 4x4x4 noise grid such that each block can have its own biome reference. Edges between the 4x4x4 grid with different biomes are fiddled slightly to provide a more natural border. No blocks can be set.
 
-### `NOISE`
+### `TERRAIN`
 
-`ChunkGenerator#fillFromNoise` places the base terrain. For `NoiseBasedChunkGenerator`, this is the default block and default fluid of the noise settings (for example, stone and water in the Overworld), shaped by the noise router, including aquifers and noise caves.
+`ChunkGenerator#buildTerrain` places the base terrain. For `NoiseBasedChunkGenerator`, this falls into multiple parts. First, the `CarvingMask` is generated from the `WorldCarver`s. Next, the `NoiseChunk` is created, applying the final density function. Then, the `NoiseChunk` is prepared for each 1x1 column, determining what blocks are solid, air, or fluid and modifying with the aquifer. After, any surface rules are evaluated for solid blocks, with any modifications from the aquifer. Finally, the blocks are placed into the chunk.
 
-This is the first stage that places blocks. The write radius is 0, so only the chunk being generated can be modified.
+This is the first stage that places blocks. The write radius is 0, so only the chunk being generated can be modified. Neighboring chunks are only guaranteed to be at `STRUCTURE_STARTS`, so any terrain builders must not rely on the terrain of neighboring chunks.
 
-### `SURFACE`
-
-`ChunkGenerator#buildSurface` builds the surface of the terrain. For `NoiseBasedChunkGenerator`, this applies the surface rules of the noise settings, for example grass blocks and dirt, or sand in deserts. The write radius is 0.
-
-### `CARVERS`
-
-`ChunkGenerator#applyCarvers` carves into the terrain. For `NoiseBasedChunkGenerator`, it goes through every chunk in the 17x17 area. The carvers of that chunk's biome may start there (see `ConfiguredWorldCarver`), but each carver only carves into the chunk being generated. Carved positions are recorded in the chunk's `CarvingMask`. The write radius is 0.
-
-Neighboring chunks are only guaranteed to be at `STRUCTURE_STARTS`, so a carver must not rely on the terrain of neighboring chunks. Carvers can be added to or removed from biomes using [biome modifiers][biomemodifier].
+Carvers can be added to or removed from biomes using [biome modifiers][biomemodifier]. Other parts of the step are more difficult to modify, as there is no NeoForge-supported system due to the underlying complexity.
 
 ### `FEATURES`
 
@@ -101,7 +96,7 @@ A custom feature placed in this stage can therefore read and write blocks in the
 
 ### `SPAWN`
 
-Unless the chunk is being upgraded below the old world bottom (see `BelowZeroRetrogen`), `ChunkGenerator#spawnOriginalMobs` is called. For `NoiseBasedChunkGenerator`, this spawns the initial mobs of the chunk using the biome at the top of the chunk's corner column, unless the noise settings disable mob generation. The mob spawns of a biome can be changed using [biome modifiers][biomemodifier].
+Unless the chunk is being upgraded below the old world bottom (see `RetroGen`), `ChunkGenerator#spawnOriginalMobs` is called. For `NoiseBasedChunkGenerator`, this spawns the initial mobs of the chunk using the environment attributes at the top of the chunk's corner column, unless the noise settings disable mob generation. The mob spawns of a biome can be changed using [biome modifiers][biomemodifier].
 
 NeoForge patches `WorldGenRegion#addFreshEntity` so that a `Mob` whose spawn was cancelled (`Mob#isSpawnCancelled`) is not added. No blocks can be set.
 
@@ -115,16 +110,10 @@ NeoForge fires `ChunkEvent.Load` here on the [NeoForge event bus][events] (`NeoF
 
 When a block is set on a `ProtoChunk`, the heightmaps that are updated depend on the chunk's current persisted status:
 
-- If the persisted status is `SURFACE` or earlier, the worldgen heightmaps `OCEAN_FLOOR_WG` and `WORLD_SURFACE_WG` are updated.
-- If the persisted status is `CARVERS` or later, the final heightmaps `OCEAN_FLOOR`, `WORLD_SURFACE`, `MOTION_BLOCKING` and `MOTION_BLOCKING_NO_LEAVES` are updated.
+- If the persisted status is `BIOMES` or earlier, the worldgen heightmaps `OCEAN_FLOOR_WG` and `WORLD_SURFACE_WG` are updated.
+- If the persisted status is `TERRAIN` or later, the final heightmaps `OCEAN_FLOOR`, `WORLD_SURFACE`, `MOTION_BLOCKING` and `MOTION_BLOCKING_NO_LEAVES` are updated.
 
-While a chunk is being generated, its persisted status is the previous one. Block writes during `NOISE`, `SURFACE` and `CARVERS` therefore update the worldgen heightmaps, while block writes during `FEATURES` update the final heightmaps. At the start of `FEATURES`, `Heightmap#primeHeightmaps` computes the four final heightmaps, so that they are available before anything is placed.
-
-:::note
-
-When a chunk is saved, vanilla only stores the heightmaps of its persisted status, so a `ProtoChunk` whose persisted status is `CARVERS` or later loses its worldgen heightmaps. If the world is closed while a chunk is in the middle of generation, features and structures that snap to the worldgen heightmaps may be placed incorrectly once the chunk is loaded again, for example on top of trees ([MC-308222][mc308222]). NeoForge additionally saves and loads `OCEAN_FLOOR_WG` and `WORLD_SURFACE_WG` for every status before `FULL` to prevent this.
-
-:::
+While a chunk is being generated, its persisted status is the previous one. Block writes during `TERRAIN` therefore update the worldgen heightmaps, while block writes during `FEATURES` update the final heightmaps. At the end of `TERRAIN`, `Heightmap#primeHeightmaps` computes the four final heightmaps, so that they are available for any decorations.
 
 [biomemodifier]: biomemodifier.md
 [heightmaps]: #heightmaps
