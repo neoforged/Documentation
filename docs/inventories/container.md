@@ -5,14 +5,14 @@ sidebar_position: 0
 
 A popular use case of [block entities][blockentity] is to store items of some kind. Some of the most essential [blocks][block] in Minecraft, such as the furnace or the chest, use block entities for this purpose. To store items on something, Minecraft uses `Container`s.
 
-The `Container` interface defines methods such as `#getItem`, `#setItem` and `#removeItem` that can be used to query and update the container. Since it is an interface, it does not actually contain a backing list or other data structure, that is up to the implementing system.
+The `Container` interface defines methods such as `#getItem`, `#setItem` and `#removeItem` that can be used to query and update the container. Since it is an interface, it does not actually contain a backing list or other data structure. That is up to the implementing system.
 
 Due to this, `Container`s can not only be implemented on block entities, but any other class as well. Notable examples include entity inventories, as well as common modded [items][item] such as backpacks.
 
 :::warning
-NeoForge provides the `ItemStacksResourceHandler` class as a replacement for `Container`s in many places. It should be used wherever possible in favor of `Container`, as it allows for cleaner interaction with other `Container`s/`ItemStacksResourceHandler`s.
+NeoForge provides the [`ItemStacksResourceHandler` class][resourcehandler] as a replacement for `Container`s in many places. It should be used wherever possible in favor of `Container`, as it allows for cleaner interaction with other `Container`s / `ItemStacksResourceHandler`s.
 
-The main reason this article exists is for reference in vanilla code, or if you are developing mods on multiple loaders. Always use `ItemStacksResourceHandler` in your own code if possible! Docs on that are a work in progress.
+The main reason this article exists is for reference in vanilla code, or if you are developing mods on multiple loaders. Always use `ItemStacksResourceHandler` in your own code if possible!
 :::
 
 ## Basic Container Implementation
@@ -45,7 +45,7 @@ public class MyContainer implements Container {
     // Return the item stack in the specified slot.
     @Override
     public ItemStack getItem(int slot) {
-        return this.items.get(slot);
+        return slot >= 0 && slot < this.getContainerSize() ? this.items.get(slot) : ItemStack.EMPTY;
     }
 
     // Remove the specified amount of items from the given slot, returning the stack that was just removed.
@@ -92,7 +92,7 @@ public class MyContainer implements Container {
     // Clear the internal storage, setting all slots to empty again.
     @Override
     public void clearContent() {
-        items.clear();
+        this.items.clear();
         this.setChanged();
     }
 }
@@ -134,7 +134,7 @@ public class MyBlockEntity extends BaseContainerBlockEntity {
     // The getter for our item stack list.
     @Override
     protected NonNullList<ItemStack> getItems() {
-        return items;
+        return this.items;
     }
 
     // The setter for our item stack list.
@@ -171,7 +171,7 @@ Keep in mind that this class is a `BlockEntity` and a `Container` at the same ti
 // See BaseContainerBlockEntity methods above. You can of course extend BlockEntity directly
 // and implement Container yourself if needed.
 public class MyBlockEntity extends BaseContainerBlockEntity implements WorldlyContainer {
-    // other stuff here
+    // Other stuff here
     
     // Assume that slot 0 is our output and slots 1-8 are our inputs.
     // Further assume that we output to the top and take inputs from all other sides.
@@ -272,7 +272,7 @@ public class MyBackpackContainer extends SimpleContainer {
 And voilà, you have created an item-backed container! Call `new MyBackpackContainer(stack)` to create a container for a menu or other use case.
 
 :::warning
-Be aware that menus that directly interface with `Container`s must `#copy()` their `ItemStack`s when modifying them, as otherwise the immutability contract on data components is broken. To do this, NeoForge provides the `StackCopySlot` class for you.
+Be aware that [menus][menu] that directly interface with `Container`s must `#copy()` their `ItemStack`s when modifying them, as otherwise the immutability contract on data components is broken. To do this, NeoForge provides the `StackCopySlot` class for you.
 :::
 
 ## `Container`s on `Entity`s
@@ -285,7 +285,7 @@ If you are creating an entity yourself, there is nothing stopping you from imple
 
 `Mob`s do not implement `Container`, but they implement the `EquipmentUser` interface (among others). This interface defines the methods `#setItemSlot(EquipmentSlot, ItemStack)`, `#getItemBySlot(EquipmentSlot)` and `#setDropChance(EquipmentSlot, float)`. While not related to `Container` code-wise, the functionality is quite similar: we associate slots, in this case equipment slots, with `ItemStack`s.
 
-The most notable difference to `Container` is that there is no list-like order (though `Mob` uses `NonNullList<ItemStack>`s in the background). Access does not work through slot indices, but rather through the seven `EquipmentSlot` enum values: `MAINHAND`, `OFFHAND`, `FEET`, `LEGS`, `CHEST`, `HEAD`, and `BODY` (where `BODY` is used for horse and dog armor).
+The most notable difference to `Container` is that there is no list-like order (`LivingEntity`s use `EntityEquipment` in the background). Access does not work through slot indices, but rather through the eight `EquipmentSlot` enum values: `MAINHAND`, `OFFHAND`, `FEET`, `LEGS`, `CHEST`, `HEAD`, `BODY` (used for horse and dog armor), and `SADDLE` (used for saddles).
 
 An example of interaction with the mob's "slots" would look something like this:
 
@@ -296,8 +296,15 @@ ItemStack helmet = mob.getItemBySlot(EquipmentSlot.HEAD);
 // Put bedrock into the mob's FEET (boots) slot.
 mob.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.BEDROCK));
 
-// Enable that bedrock to always drop if the mob is killed.
-mob.setDropChance(EquipmentSlot.FEET, 1f);
+// Set that bedrock should always drop if the mob is killed.
+// 2f is used over 1f as 1f means that the item is only dropped
+// if the entity is killed by the player. Additionally, if the
+// item is damageable, 1f means that the item could be completely
+// broken depending on randomness.
+// However, the item will not spawn regardless if it has
+// `EnchantmentEffectComponents#PREVENT_EQUIPMENT_DROP`.
+// This is the same as calling `Mob#setGuaranteedDrop`.
+mob.setDropChance(EquipmentSlot.FEET, 2f);
 ```
 
 ### `InventoryCarrier`
@@ -324,3 +331,4 @@ When iterating over the inventory contents, it is recommended to iterate over `i
 [item]: ../items/index.md
 [itemstack]: ../items/index.md#itemstacks
 [menu]: menus.md
+[resourcehandler]: transactions.md#resource-handlers

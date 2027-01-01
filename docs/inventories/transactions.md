@@ -4,18 +4,18 @@ Transactions are a NeoForged-added system for managing the communication between
 
 ## Resources
 
-`Resource`s represent the backing object that is transacted upon. Each `Resource` is meant to be immutable, containing what kind of object is used, not the number of objects being transferred. For example, the transaction 'five apples for an emerald', contains the `Resource`s 'apple' and 'emerald', not 'five apples' and 'one emerald'.
+`Resource`s represent the backing object that is transacted upon. Each `Resource` is meant to be immutable, containing what kind of object it represents, and not the number of objects being transferred. For example, the transaction 'five apples for an emerald', contains the `Resource`s 'apple' and 'emerald', not 'five apples' and 'one emerald'.
 
 As such, every `Resource` has the following three properties:
 
-* **Immutability**: Anything stored in the `Resource` object should be non-changing.
-* **Count Agnostic**: The `Resource` does not contain any information about how much of an object there is.
-* **Equality**: No matter how the `Resource` is constructed, if they represent the same object, they must be equal.
+- **Immutability**: Anything stored in the `Resource` object should be non-changing.
+- **Count Agnostic**: The `Resource` does not contain any information about how much of an object there is.
+- **Equality**: No matter how the `Resource` is constructed, if they represent the same object, they must be equal.
 
-NeoForge provides resources for [items] (via `ItemResource`) and fluids (via `FluidResource`) by representing the object along with its unique [data components][datacomponent].
+NeoForge provides resources for [items] (via `ItemResource`) and [fluids] (via `FluidResource`) by representing the object along with its unique [data components][datacomponent].
 
 ```java
-// Create the resource from its backing object
+// Create the resource from its backing object.
 ItemResource item = ItemResource.of(Items.EMERALD);
 
 ItemStack stack = new ItemStack(Items.APPLE);
@@ -130,9 +130,9 @@ While `Resource`s can be used for primitives, they are not strictly necessary (e
 
 ## Resource Handlers
 
-`ResourceHandler<T>`s represent the backing inventories within a transaction, where `T` is the type of the `Resource` backing the object. Each handler maps to its associated contents using an index (e.g., index `0` maps to the first slot, index `1` maps to the second, etc). For every index, you can check whether a `Resource` can be contained at the location (`isValid`) or what `Resource` is already stored there (`getResource`). You can also check how many `Resource`s can be stored at the location (`getCapacityAsLong` / `getCapacityAsInt`) along with how many of a `Resource` is stored there (`getAmountAsLong` / `getAmountAsInt`). The number of indices accessible to the handler represents its `size`.
+`ResourceHandler<T>`s represent the backing inventories within a transaction, where `T` is the type of the `Resource` held within. Each handler maps to its associated contents using an index (e.g., index `0` maps to the first slot, index `1` maps to the second, etc). For every index, you can check whether a `Resource` can be contained at the location (`isValid`) or what `Resource` is already stored there (`getResource`). You can also check how many `Resource`s can be stored at the location (`getCapacityAsLong` / `getCapacityAsInt`) along with how many of a `Resource` is stored (`getAmountAsLong` / `getAmountAsInt`). The number of indices accessible to the handler represents its `size`.
 
-To modify the contents of the backing inventory, `ResourceHandler` provides two methods: `insert` to put a `Resource` in, and `extract` to take a `Resource` out. `insert` and `extract` take in three arguments: the `Resource` being operated upon, the `int` amount to put in / take out, and a `TransactionContext` representing what [transaction] that is performing the operation, returning the amount put in / taken out. Both of these methods will find the first indices available to put in / take out the contents to / from. If the handler should only transact on one specific index, then both `insert` and `extract` provide an overload that takes in the `int` index to put in / take out `Resource`s to / from.
+To modify the contents of the backing inventory, `ResourceHandler` provides two methods: `insert` to put a `Resource` in, and `extract` to take a `Resource` out. `insert` and `extract` take in three arguments: the `Resource` being operated upon, the `int` amount to put in / take out, and a `TransactionContext` representing what [transaction] is performing the operation, returning the amount put in / taken out. Both of these methods will find the first indices available to put in / take out the contents to / from. If the handler should only transact on one specific index, then both `insert` and `extract` provide an overload that first takes in the `int` index to put in / take out the `Resource`s to / from.
 
 ```java
 // For some ResourceHandler<ItemResource> handler
@@ -161,7 +161,7 @@ ResourceHandler<ItemResource> playerInv = PlayerInventoryWrapper.of(player);
 ResourceHandler<ItemResource> head = LivingEntityEquipmentWrapper.of(entity, EquipmentSlot.HEAD);
 ```
 
-Other handlers are themselves inventories, providing a convenience for those wanting to make use of the system without much implementing (e.g., `ItemStacksResourceHandler` for a list of [`ItemStack`s][itemstack], `FluidStacksResourceHandler` for a list of `FluidStack`s).
+Other handlers are themselves inventories, providing a convenience for those wanting to make use of the system without implementing much (e.g., `ItemStacksResourceHandler` for a list of [`ItemStack`s][itemstack], `FluidStacksResourceHandler` for a list of [`FluidStack`s][fluidstack]).
 
 ```java
 // Creating an `ItemStack` storage.
@@ -169,9 +169,9 @@ ItemStacksResourceHandler itemStorage = new ItemStacksResourceHandler(5);
 
 // Creating a `FluidStack` storage.
 FluidStacksResourceHandler fluidStorage = new FluidStacksResourceHandler(
-    // The size of the handler
+    // The size of the handler.
     5,
-    // The maximum capacity of every index
+    // The maximum capacity of every index.
     1000
 );
 ```
@@ -367,7 +367,7 @@ NeoForge also provides a `ResourceStacksResourceHandler`, using `ResourceStack`s
 
 ### Energy Handler
 
-`EnergyHandler` is a trimmed down version of `ResourceHandler`, only containing one index storing a `long`. As such, it only checks how many units can be stored (`getCapacityAsLong` / `getCapacityAsInt`) along with how many units already stored (`getAmountAsLong` / `getAmountAsInt`). Additionally, `insert` and `extract` no longer take in an index since there's only one, and also no longer require a `Resource`, as the backing object is a primitive.
+`EnergyHandler` is a trimmed down version of `ResourceHandler`, only containing one index storing a `long`. As such, it only checks how many units can be stored (`getCapacityAsLong` / `getCapacityAsInt`) along with how many units have already been stored (`getAmountAsLong` / `getAmountAsInt`). Additionally, `insert` and `extract` no longer take in an index since there's only one, and also no longer require a `Resource`, as the backing object is a primitive.
 
 Like `ResourceHandler`, there are different types of `EnergyHandler`s depending on your use case. The most common one is `SimpleEnergyHandler`, which provides a basic implementation along with a limit for insert / extract.
 
@@ -378,7 +378,7 @@ EnergyHandler energy = new SimpleEnergyHandler(1000);
 
 ### Item Access
 
-`ItemAccess` is also a trimmed down version of `ResourceHandler`, providing access to a single item in a specific storage location. This is typically used within [item capabilities][capabilities] to modify the item the capability is attached to. As such, it only provides the resource (`getResource`) and amount of the item currently present (`getAmount`). Additionally, `insert` and `extract` no longer take in an index since there's only one. However, as items can also store data, the `ItemAccess` provides a way to access the stored data in through [capabilities] via `getCapability`, assuming it is an `ItemCapability` with an `ItemAccess` context.
+`ItemAccess` is also a trimmed down version of `ResourceHandler`, providing access to a single item in a specific storage location. This is typically used within [item capabilities][capabilities] to modify the item the capability is attached to. As such, it only provides the resource (`getResource`) and amount of the item currently present (`getAmount`). Additionally, `insert` and `extract` no longer take in an index since there's only one. However, as items can also store data, the `ItemAccess` provides a way to access the stored data within through [capabilities] via `getCapability`, assuming it is an `ItemCapability` with an `ItemAccess` context.
 
 Like `ResourceHandler`, there are different types of `ItemAccess`es depending on usecase. The two most common are `PlayerItemAccess`, which wraps around a specific slot in the player inventory; and `HandlerItemAccess`, which wraps around a specific index in a `ResourceHandler`.
 
@@ -627,6 +627,8 @@ try (Transaction tx = Transaction.openRoot()) {
 [capabilities]: capabilities.md
 [container]: container.md
 [datacomponent]: ../items/datacomponents.md
+[fluids]: ../fluids/index.md
+[fluidstack]: ../fluids/recipes.md#fluidstack
 [handler]: #resource-handlers
 [items]: ../items/index.md
 [itemstack]: ../items/index.md#itemstacks
