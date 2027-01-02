@@ -14,127 +14,145 @@ This article covers how to add your own fluids. For the in-world component of th
 Due to vanilla only having two fluids, and those fluids having a lot of special-casing, some of the systems in this category are very hacky and - due to a lot of edge cases that cannot be reasonably caught in testing - may not always work correctly. If you find a bug with fluids, please reach out to us on [Discord][discord], or open an issue on [GitHub][github].
 :::
 
-## `Fluid` and `FluidType`
+## Creating Fluids
 
-Before we can register a fluid, we must first understand a few design decisions made by Minecraft and NeoForge.
-
-In Minecraft, water and lava each have two variants: a flowing fluid and a source fluid. The way this works is mostly due to hardcoding, in some association with `FluidState`s (see below). Since this hardcoding is inconvenient at best and practically impossible to use at worst, NeoForge introduces the `FluidType` class and patches a ton of places to use it. The main purpose of the `FluidType` is to contain the common logic of the fluid - e.g. the sounds it makes, whether boats can be used in it, etc. - and only leave the actual flowing logic in the fluid itself. `FluidType`s live in a separate registry added by NeoForge, and thus must be registered in addition to `Fluid`s.
-
-With that in mind, let's start creating our fluid! For the sake of example, we're going to create a molten iron fluid. To get started, we need two [registries][registries]:
+Similar to [`Block`s][block], there is only ever one of each `Fluid` in the game. Due to this, a fluid should only ever be instantiated once, and that is during [registration]. Once the fluid is registered, you can then use the registered reference as needed.
 
 ```java
 public static final DeferredRegister<Fluid> FLUIDS =
-        DeferredRegister.create(Registries.FLUID, ExampleMod.MOD_ID);
-public static final DeferredRegister<FluidType> FLUID_TYPES =
-        DeferredRegister.create(NeoForgeRegistries.FLUID_TYPES, ExampleMod.MOD_ID);
+    DeferredRegister.create(Registries.FLUID, ExampleMod.MOD_ID);
 ```
 
-Since `Fluid`s require a `FluidType` to be created, we create the `FluidType` first. A `FluidType`'s options are defined in a `Properties` object, similar to block properties.
+### `Fluid` and `FlowingFluid`
+
+`Fluid` is the base class that all fluids extend, mostly in the form of abstract methods, to determine its behavior, physics, and properties. Generally, a fluid can be split into two states: source and flowing. A fluid's source state typically indicates a 'still' fluid at its maximum block height. A flowing state, meanwhile, indicates a moving fluid, lowering in height the further away it is from the source, until coming to a stop.
+
+`FlowingFluid` implements most of these abstract methods to provide basic behavior and physics, with only a few key properties left for a subclass to provide:
+
+| Method                 | Description                                                                                                     |
+|:----------------------:|:---------------------------------------------------------------------------------------------------------------|
+| `canConvertToSource`   | When `true`, allows a flowing to be converted to a source state if there are two horizontally adjacent sources with a solid or fluid of the same type beneath. |
+| `getSlopeFindDistance` | The number of blocks to horizontally search for a slope (air at one below the fluid Y) to determine fluid spread direction.                      |
+| `getDropOff`           | How much to decrease the flowing state level by when spreading the fluid horizontally.                                                                                                   |
+| `canBeReplacedWith`    | Whether the 'other' fluid can replace this fluid when placed from the given direction.                                                                                                      |
+| `getTickDelay`         | The tick rate of the fluid, or how often to run `Fluid#tick`.                   |
+| `createLegacyBlock`    | Sets the `BlockState` that represents the current `FluidState`.                   |
+
+:::note
+All fluid objects extend `FlowingFluid`. While you can extend `Fluid` itself, the number of calls that assume the fluid is a `FlowingFluid` makes patching much more complicated than simply extending the subclass.
+:::
+
+NeoForge provides the `BaseFlowingFluid` class that implements the above methods with the water fluid values except for `createLegacyBlock`, which uses the supplied block passed through the constructor.
+
+### Fluid Properties
+
+All fluids also take in a `Fluid.Properties`, which provide some basic metadata on how the fluid behaves. This includes:
+
+- `descriptionId`: Sets the translation key of the fluid when viewing the fluid in certain context (e.g., viewing through the WAILA (What Am I Looking At?) mod).
+- `sound`: The sound to play when performing a certain action.
+- `fallDistanceMultiplier`: A scalar multiplied to the fall distance of an entity when touching the fluid.
+- `canDrown`: If entities can drown in the fluid.
+- `lightEmission`: Sets the light emission of the fluid, which must be a value between 0 and 15.
+
+:::tip
+See `Fluid.Properties` and `FluidPropertiesExtension` / `ExtendedFluidProperties` for a full list of properties. There are also some [tags in `FluidTags` / `Fluids.Tags`][tags] and [data maps][datamap] that determine some properties.
+
+For example, `FluidTags#SWIMMABLE` determines if an entity can swim in the fluid.
+:::
+
+## Registering Fluids
+
+Fluids can be [registered][registration] like any other registry object:
 
 ```java
-public static final DeferredHolder<FluidType, FluidType> MOLTEN_IRON_TYPE = FLUID_TYPES.register(
-        // The registry name of the fluid type. Usually it makes sense to name it the same as the `Fluid`.
+public static final DeferredHolder<Fluid, BaseFlowingFluid> MOLTEN_IRON_FLUID =
+    FLUIDS.register(
+        // The registry name of the fluid.
         "molten_iron",
-        // The factory for the fluid type, accepting a `FluidType.Properties` object.
-        id -> new FluidType(FluidType.Properties.create()
-                // The translation key of the fluid. While this will not be visible in vanilla Minecraft,
-                // it will be visible if the fluid is stored in e.g. a modded tank, or when looked at
-                // in-world with WAILA (What Am I Looking At?) or similar mods installed.
-                // `id` is the lambda parameter we got passed in.
+        // The factory for the fluid, accepting a `Fluid.Properties`.
+        // Since we are using NeoForge's `BaseFlowingFluid`, we must
+        // also supply a block, which is discussed in the 'In-World Fluids'
+        // section.
+        id -> new BaseFlowingFluid(
+            Fluid.Properties.of()
                 .descriptionId(Util.makeDescriptionId("fluid", id))
-                // Set lava-like sounds for our fluid. This is only relevant if you have a bucket item,
-                // which we will look at later.
-                .sound(SoundActions.BUCKET_FILL, SoundEvents.BUCKET_FILL_LAVA)
+                // Sets the sounds for our fluid. Some of these are
+                // only relevant if the fluid has an associated bucket
+                // item, which we will look at later.
+
+                // If no sound action is specified, then the sound maps
+                // to when picking up the fluid in a bucket.
+                .sound(SoundEvents.BUCKET_FILL_LAVA)
                 .sound(SoundActions.BUCKET_EMPTY, SoundEvents.BUCKET_EMPTY_LAVA)
                 // We cannot swim or drown in molten iron.
                 .canDrown(false)
-                .canSwim(false)
                 // We want molten iron to slightly glow.
-                .lightLevel(5)
-        ));
-```
-
-:::tip
-There are a bunch of other methods in `FluidType`. For example, if you were to make a more water-like fluid, the `supportsBoating()` and `isWaterLike()` methods could be interesting to you. For a full list of available methods, please see the source of `FluidType.Properties`.
-
-Not all of these methods are used by vanilla systems. Some of them, such as `temperature()` or `density()`, were requested in the original design phase of the `FluidType` system for mod compatibility, and may or may not be used by modded systems.
-:::
-
-With our `FluidType` created, we can move to the `Fluid` itself. NeoForge provides the `BaseFlowingFluid` class as a base for us to use, which has three inner classes: `Source`, `Flowing` and `Properties`. `Source` and `Flowing` are subclasses of `BaseFlowingFluid`, following the layout of vanilla's `WaterFluid` and `LavaFluid`, while `Properties` is once again a block properties-like object, this time responsible for tying the fluid type, source fluid, flowing fluid and later also stuff like the bucket or the fluid block together.
-
-Since the source and flowing fluids depend on the fluid properties but the fluid properties also depends on the two fluids, we need to be a little careful with static initialization order and qualify with the class name in some places. Assuming you are keeping your fluids in a class named `ModFluids`, the code looks as follows:
-
-```java
-// The source fluid. This is usually named without specifying "source" in the name. 
-public static final DeferredHolder<Fluid, BaseFlowingFluid.Source> MOLTEN_IRON = FLUIDS.register(
-        // The registry name.
-        "molten_iron",
-        // The source fluid supplier. Qualify the properties with the class name here.
-        () -> new BaseFlowingFluid.Source(ModFluids.MOLTEN_IRON_PROPERTIES));
-
-// The flowing fluid. The name is commonly prefixed with "flowing_".
-public static final DeferredHolder<Fluid, BaseFlowingFluid.Flowing> FLOWING_MOLTEN_IRON = FLUIDS.register(
-        // The registry name.
-        "flowing_molten_iron",
-        // The flowing fluid supplier. Again, qualify the properties with the class name.
-        () -> new BaseFlowingFluid.Flowing(ModFluids.MOLTEN_IRON_PROPERTIES));
-
-// The fluid properties. We will use this later to connect additional stuff
-// to the fluid, for example the bucket.
-public static final BaseFlowingFluid.Properties MOLTEN_IRON_PROPERTIES =
-        // Parameters are the fluid type, the source fluid and the flowing fluid.
-        new BaseFlowingFluid.Properties(MOLTEN_IRON_TYPE, MOLTEN_IRON, FLOWING_MOLTEN_IRON);
-```
-
-With this done, your fluid should now be loaded into the game, and recipes will be able to make use of it. However, rendering will be broken. To fix that, we need to register a fluid model in a [client-only][sides] [mod bus][modbus] [event handler][events]:
-
-```java
-@SubscribeEvent // on the mod event bus only on the physical client
-private static void registerFluidModels(RegisterFluidModelsEvent event) {
-    event.register(new FluidModel.Unbaked(
-            // The still, flowing and overlay texture materials. The overlay material is nullable;
-            // if it is null, no overlay will be displayed. Overlays are only used for in-world fluids,
-            // so if you don't have an in-world fluid, it should always be null.
-            new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_still")),
-            new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_flowing")),
-            new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_overlay")),
-            // The fluid tint source. We leave it at null, which means no tint. See below for more info.
-            null,
-            // The fluid renderer. Can be supplied for entirely custom fluid rendering.
-            // This parameter is optional and will default to null if omitted.
-            null),
-            // Suppliers for the still and flowing fluids.
-            ModFluids.MOLTEN_IRON,
-            ModFluids.FLOWING_MOLTEN_IRON
+                .lightEmission(5),
+            // We will set the liquid block to null for right now.
+            // It will be further discussed in the 'In-World Fluids'
+            // section.
+            null
+        )
     );
-}
 ```
 
 ## Resources
 
-While our fluid now exists, we aren't done yet: we still need to add the resource files for the fluid. This consists of textures, a model and a translation.
+While our fluid now exists, we aren't done yet: we still need to add the resource files for the fluid. This consists of the model, textures, and a translation.
 
-Let's start by adding the texture files. When creating your assets, it is recommended to use the vanilla water or lava texture as a basis; this is especially important with flowing fluids as they use what is effectively a 2x2 texture that is sampled by the flowing fluid renderer. The texture files must be named and placed as follows (where `examplemod` is your mod id):
+Let's start with the model. This is done by creating a `FluidModel.Unbaked` and registering it to a fluid sin a [client-only][sides] [mod bus][modbus] [event handler][events]:
+
+```java
+@SubscribeEvent // on the mod event bus only on the physical client
+public static void registerFluidModels(RegisterFluidModelsEvent event) {
+    event.register(
+        // Supplier of the fluid to attach the model to.
+        MOLTEN_IRON_FLUID,
+        // The unbaked fluid model.
+        new FluidModel.Unbaked(
+            // The still, flowing, and overlay texture materials.
+            new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_still")),
+            new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_flowing")),
+            // The overlay material is nullable, so when `null`, no
+            // overlay will be displayed. Overlays are only used for
+            // in-world fluids, so if you don't have an in-world fluid,
+            // it should always be null.
+            new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_overlay")),
+            // The source used to tint the fluid textures. When `null`, no
+            // tint is applied. See below for more info.
+            null,
+            // A custom renderer for the fluid. If `null`, uses the
+            // default `FluidRenderer`.
+            null
+        )
+    );
+}
+```
+
+Next are the texture files. When creating your assets, it is recommended to use the vanilla water or lava texture as a basis. This is especially important with flowing fluids as they use what is effectively a 2x2 texture that is sampled by the flowing fluid renderer. The texture files must be named and placed as follows (where `examplemod` is your mod id):
 
 - `assets/examplemod/textures/block/molten_iron_still.png` for the still texture,
 - `assets/examplemod/textures/block/molten_iron_flowing.png` for the flowing texture, and
 - `assets/examplemod/textures/block/molten_iron_overlay.png` for the overlay texture (if applicable).
 
 :::warning
-These paths match the paths we passed into `RegisterFluidModelsEvent#register()` before. You can place the files elsewhere, but you will need to adjust the paths in the renderer as well.
+These paths match the relative paths we passed into `RegisterFluidModelsEvent#register`. You can place the files elsewhere, but you will need to adjust the paths in the renderer as well.
 
 Fluid textures live in the block atlas. As such, they should be located in a `textures/block` folder.
 :::
 
-Most fluids are animated, so they will also need accompanying `.png.mcmeta` files. Again, you can base these off the vanilla files. For more information, see the article on [textures].
+Most fluids are animated, so they will also need an accompanying `.png.mcmeta` file for each texture. Again, you can base these off the vanilla files. For more information, see the article on [animated textures][textures].
 
-Finally, the translations. The translation key used by fluids is defined by `FluidType#descriptionId()`, and we can get it from a `FluidType` using `#getDescriptionId()`:
+Finally, the translations. The translation key used by fluids is defined by `IFluidExtension#descriptionId()`. The `LanguageProvider` wraps around this via `#add(Fluid, String)` or `#addFluid` for supplied instances:
 
 ```java
 // In your LanguageProvider
 @Override
 protected void addTranslations() {
-    add(ModFluids.MOLTEN_IRON_TYPE.getDescriptionId(), "Molten Iron");
+    // Since `DeferredHolder<Fluid, BaseFlowingFluid>` implements
+    // Supplier<? extends Fluid>, we can use `addFluid` for our
+    // registered fluid.
+    this.addFluid(MOLTEN_IRON_FLUID, "Molten Iron");
 }
 ```
 
@@ -155,8 +173,11 @@ public final class MoltenIronTintSource implements FluidTintSource {
 
     @Override
     public int color(FluidState state) {
-        // Return whatever color you want here. The value is in ARGB; make sure that you include
-        // a proper alpha value, otherwise the rendering will be invisible.
+        // Return whatever color you want here. The value is in ARGB format.
+        // Make sure that you include a proper alpha value, otherwise the
+        // rendering will be invisible.
+
+        // An opaque, black tint.
         return 0xff000000;
     }
 }
@@ -167,14 +188,18 @@ Once we have our tint source, we use it in the `RegisterFluidModelsEvent` like s
 ```java
 @SubscribeEvent // on the mod event bus only on the physical client
 private static void registerFluidModels(RegisterFluidModelsEvent event) {
-    event.register(new FluidModel.Unbaked(
+    event.register(
+        // Supplier of the fluid to attach the model to.
+        MOLTEN_IRON_FLUID,
+        // The unbaked fluid model.
+        new FluidModel.Unbaked(
             new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_still")),
             new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_flowing")),
             new Material(Identifier.fromNamespaceAndPath(ExampleMod.MOD_ID, "block/molten_iron_overlay")),
-            // Use our tint source instance here.
-            MoltenIronTintSource.INSTANCE),
-            ModFluids.MOLTEN_IRON,
-            ModFluids.FLOWING_MOLTEN_IRON
+            // Our tint source instance here.
+            MoltenIronTintSource.INSTANCE,
+            null
+        )
     );
 }
 ```
@@ -183,15 +208,17 @@ private static void registerFluidModels(RegisterFluidModelsEvent event) {
 If the implementation only overrides `#color(FluidState)`, you can also use a functional interface lambda instead of a singleton class.
 :::
 
-For more complex behavior, additional methods are available, both of which defer to `#color(FluidState)` by default:
+For more complex behavior, `FluidTintSource` provides additional context methods, which defer to `#color(FluidState)` by default:
 
-- `colorInWorld(FluidState fluidState, BlockState blockState, BlockAndTintGetter level, BlockPos pos)` - A position-sensitive method used when displaying the fluid in world. Water uses this for biome-dependent colors.
-- `colorAsStack(FluidStack stack)` - A `FluidStack`-sensitive method, which can be used for e.g. [data component][datacomponent]-sensitive tinting. Unused in vanilla, as `FluidStack` is a NeoForge system.
+- `colorInWorld(FluidState fluidState, BlockState blockState, BlockAndTintGetter level, BlockPos pos)` - A position-sensitive method used when displaying the fluid in-world. Water uses this for biome-dependent colors.
+- `colorAsStack(<TypedInstance<Fluid> & DataComponentGetter> stack)` - A stack-sensitive method, which can be used for e.g. [data component][datacomponent]-sensitive tinting. Unused in vanilla. NeoForge uses this within their `FluidContentsTint` for tinting the [bucket item model][bucket] based on the stored `FluidStack`.
 
-In addition, `FluidTintSource` extends `BlockTintSource`, which means that all the `BlockState`-sensitive methods are available as well.
+In addition, `FluidTintSource` extends `BlockTintSource`, which means all the `BlockState`-sensitive methods are available as well.
 
 [block]: ../blocks/index.md
+[bucket]: ../resources/client/models/items.md#dynamic-fluid-container
 [datacomponent]: ../items/datacomponents.md
+[datamap]: ../resources/server/datamaps/builtin.md#neoforgefluid_temperatures
 [discord]: https://discord.neoforged.net/
 [entity]: ../entities/index.md
 [events]: ../concepts/events.md
@@ -200,7 +227,8 @@ In addition, `FluidTintSource` extends `BlockTintSource`, which means that all t
 [inworld]: inworld.md
 [modbus]: ../concepts/events.md#event-buses
 [recipes]: recipes.md
-[registries]: ../concepts/registries.md
+[registration]: ../concepts/registries.md#methods-for-registering
 [sides]: ../concepts/sides.md
-[textures]: ../resources/client/textures.md
+[tags]: ../resources/server/tags.md
+[textures]: ../resources/client/textures.md#animated-textures
 [tinting]: ../resources/client/models/index.md#tinting
