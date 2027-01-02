@@ -461,7 +461,7 @@ Using a setup of dripstones and cauldrons, water and lava can be made renewable.
 Fluid.Properties.of().dripstoneTransfer(
     // Probability per attempt to fill the cauldron. Vanilla values can be found
     // in Fluid#dripstoneTransferProbability. The value is based upon
-    // PointedDripstoneBlock.MINIMUM_TRANSFER_PROBABILITY_PER_RANDOM_TICK, which is
+    // PointedDripstoneBlock#MINIMUM_TRANSFER_PROBABILITY_PER_RANDOM_TICK, which is
     // ~17.6%. Water uses this value, while lava divides it by 3, resulting in ~5.9%.
     // Water is 3 times more likely to drip as it fills the cauldron in 3 levels, while
     // lava cauldrons fill all at once. With our molten iron fluid, we follow the lava
