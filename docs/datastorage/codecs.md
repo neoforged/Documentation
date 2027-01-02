@@ -123,13 +123,11 @@ Codec         | Java Type
 
 ### Vanilla and NeoForge
 
-Minecraft and NeoForge define many codecs for objects that are frequently encoded and decoded. Some examples include `Identifier#CODEC` for `Identifier`s, `ExtraCodecs#INSTANT_ISO8601` for `Instant`s in the `DateTimeFormatter#ISO_INSTANT` format, and `CompoundTag#CODEC` for `CompoundTag`s.
+Minecraft and NeoForge define many codecs for objects that are frequently encoded and decoded, either found on the object itself or in `ExtraCodecs` / `NeoForgeExtraCodecs`. Some examples include `Identifier#CODEC` for `Identifier`s, `ExtraCodecs#INSTANT_ISO8601` for `Instant`s in the `DateTimeFormatter#ISO_INSTANT` format, and `CompoundTag#CODEC` for `CompoundTag`s.
 
 :::caution
 `CompoundTag`s cannot decode lists of numbers from JSON using `JsonOps`. `JsonOps`, when converting, sets a number to its most narrow type. `ListTag`s force a specific type for its data, so numbers with different types (e.g. `64` would be `byte`, `384` would be `short`) will throw an error on conversion.
 :::
-
-Vanilla and NeoForge registries also have codecs for the type of object the registry contains (e.g. `BuiltInRegistries#BLOCK` have a `Codec<Block>`). `Registry#byNameCodec` will encode the registry object to their registry name. Vanilla registries also have a `Registry#holderByNameCodec` which encodes to a registry name and decodes to the registry object wrapped in a `Holder`.
 
 ## Creating Codecs
 
@@ -159,13 +157,13 @@ public class SomeObject {
 
 An `Instance` can define up to 16 fields using `#group`. Each field must be an application defining the instance the object is being made for and the type of the object. The simplest way to meet this requirement is by taking a `Codec`, setting the name of the field to decode from, and setting the getter used to encode the field.
 
-A field can be created from a `Codec` using `#fieldOf`, if the field is required, or `#optionalFieldOf`, if the field is wrapped in an `Optional` or defaulted. Either method requires a string containing the name of the field in the encoded object. The getter used to encode the field can then be set using `#forGetter`, taking in a function which given the object, returns the field data.
+A field can be created from a `Codec` using `#fieldOf`, if the field is required; or `#optionalFieldOf`, if the field is wrapped in an `Optional` or defaulted. Either method requires a string containing the name of the field in the encoded object. The getter used to encode the field can then be set using `#forGetter`, taking in a function which given the object, returns the field data.
 
 :::warning
 `#optionalFieldOf` will throw an error if there is an element that throws an error when parsing. If the error should be consumed, use `#lenientOptionalFieldOf` instead.
 :::
 
-From there, the resulting product can be applied via `#apply` to define how the instance should construct the object for the application. For ease of convenience, the grouped fields should be listed in the same order they appear in the constructor such that the function can simply be a constructor method reference.
+From there, the resulting product can be applied via `#apply` to define how the instance should construct the object for the application. For ease of convenience, the grouped fields should be listed in the same order they appear in the constructor, such that the function can simply be a constructor method reference.
 
 ```java
 public static final Codec<SomeObject> RECORD_CODEC = RecordCodecBuilder.create(instance -> // Given an instance
@@ -253,6 +251,24 @@ public static final Codec<Integer> INT_CODEC = Codec.STRING.comapFlatMap(
 
 // Will error, not an integer
 "value"
+```
+
+#### Validators
+
+Validators are codecs that validate the value without changing the data type. This is done through `#validate`, which passes a `DataResult` function to `#flatXmap`.
+
+```java
+public static final Codec<Integer> EVEN_CODEC = Codec.INT.validate(
+    i -> i % 2 == 0 ? DataResult.success(i) : DataResult.error(() -> i + " is not an even number!", i)
+);
+```
+
+```json5
+// Will be valid, 4 % 2 = 0
+4
+
+// Will error, 5 % 2 = 1
+5
 ```
 
 #### Range Codecs
@@ -482,9 +498,13 @@ public static final Codec<BlockPos> ALTERNATIVE_CODEC = Codec.withAlternative(
 }
 ```
 
+:::tip
+If you want the codec to encode with the alternative codec if the primary fails, use `NeoForgeExtraCodecs#withAlternative` instead. 
+:::
+
 ### Recursive
 
-Sometimes, an object may reference an object of the same type as a field. For example, `EntityPredicate` takes in an `EntityPredicate` for the vehicle, passenger, and targeted entity. In this case, `Codec#recursive` can be used to supply the codec as part of a function to create the codec.
+Sometimes, an object may reference an object of the same type as a field. For example, `ComponentSerialization#CODEC` takes in a `Component` for any sibling components. In this case, `Codec#recursive` can be used to supply the codec as part of a function to create the codec.
 
 ```java
 // Define our recursive object
@@ -511,14 +531,14 @@ public static final Codec<RecursiveObject> RECURSIVE_CODEC = Codec.recursive(
 
 Codecs can have subcodecs which can decode a particular object based upon some specified type via `Codec#dispatch`. This is typically used in registries which contain codecs, such as rule tests or block placers.
 
-A dispatch codec first attempts to get the encoded type from some string key (usually `type`). From there, the type is decoded, calling a getter for the specific codec used to decode the actual object. If the `DynamicOps` used to decode the object compresses its maps, or the object codec itself is not augmented into a `MapCodec` (such as records or fielded primitives), then the object needs to be stored within a `value` key. Otherwise, the object is decoded at the same level as the rest of the data.
+A dispatch codec first attempts to get the encoded type from some string key (usually `type`). From there, the type is decoded, calling a getter for the specific codec used to decode the actual object. If the `DynamicOps` used to decode the object compresses its maps, or the object codec itself is not augmented into a `MapCodec` (such as records or fielded primitives), then the object needs to be stored within some 'value' key. Otherwise, the object is decoded at the same level as the rest of the data.
 
 ```java
 // Define our object
-public abstract class ExampleObject {
+public interface ExampleObject {
 
     // Define the method used to specify the object type for encoding
-    public abstract MapCodec<? extends ExampleObject> type();
+    MapCodec<? extends ExampleObject> type();
 }
 
 // Create simple object which stores a string
@@ -528,6 +548,7 @@ public class StringObject extends ExampleObject {
 
     public String s() { /* ... */ }
 
+    @Override
     public MapCodec<? extends ExampleObject> type() {
         // A registered registry object
         // "string":
@@ -545,6 +566,7 @@ public class ComplexObject extends ExampleObject {
 
     public int i() { /* ... */ }
 
+    @Override
     public MapCodec<? extends ExampleObject> type() {
         // A registered registry object
         // "complex":
@@ -559,7 +581,7 @@ public class ComplexObject extends ExampleObject {
 }
 
 // Assume there is an Registry<MapCodec<? extends ExampleObject>> DISPATCH
-public static final Codec<ExampleObject> = DISPATCH.byNameCodec() // Gets Codec<MapCodec<? extends ExampleObject>>
+public static final Codec<ExampleObject> DISPATCH_CODEC = DISPATCH.byNameCodec() // Gets Codec<MapCodec<? extends ExampleObject>>
     .dispatch(
         ExampleObject::type, // Get the codec from the specific object
         Function.identity() // Get the codec from the registry
@@ -583,7 +605,101 @@ public static final Codec<ExampleObject> = DISPATCH.byNameCodec() // Gets Codec<
 }
 ```
 
+### Registry Codecs
+
+Vanilla and NeoForge registries have codecs for the type of object the registry contains.
+
+For static registries, `Registry#byNameCodec` will encode the registry object to their `Identifier`. If the registry object needs to be wrapped in a `Holder`, then `Registry#holderByNameCodec` can be used instead.
+
+```java
+public static final Codec<Block> STATIC_REGISTRY_CODEC = BuiltInRegistries.BLOCK.byNameCodec();
+```
+
+```json5
+// An encoded block
+"minecraft:dirt"
+```
+
+For [datapack registries][datareg], their `Holder`-wrapped entries can be obtained via the `RegistryCodecs#holder` methods. All the methods must take in the datapack registry `ResourceKey` of the object. `holder` can also take in the object `Codec` if the datapack registry entry can be inlined.
+
+```java
+public static final Codec<Holder<WorldClock>> DATAPACK_REGISTRY_CODEC = RegistryCodecs.holder(
+    // The registry resource key.
+    Registries.WORLD_CLOCK,
+    // Optional: The codec used to serialize the object.
+    WorldClock.DIRECT_CODEC
+);
+```
+
+```json5
+// A referenced world clock
+"minecraft:overworld"
+
+// An inlined world clock
+{}
+```
+
+:::note
+`RegistryCodecs#holder(ResourceKey)` and `holder(ResourceKey, Codec, false)` function almost identically. The main difference is that the latter will still attempt to decode the inlined (unregistered) datapack object if the ops used during deserialization is not a `RegistryOps`. This is an almost impossible occurrence in normal use, so the former should be used over the latter.
+:::
+
+If a set of registry objects is required (static or datapack), then one of the `RegistryCodecs#holderSet` methods should be used. Similar to the `holder` methods, all of them must take in the registry `Resourcekey` of the object. Additionally, datapack registries can optionally specify the object `Codec` for inlining. How the set of registry objects serialize depends on the type of `HolderSet` used:
+
+- `HolderSet.Direct`: Encodes into a list containing the entry `Identifier` or inlined objects if the `Codec` is provided. If the boolean provided is `false` (the default) and there is only one object in the set, then the object is directly encoded.
+- `HolderSet.Named`: Encodes into a tag id, prefaced with a `#`.
+- `ICustomHolderSet`: Encodes into an object with a `type` pointing to a registered `HolderSetType`. Any additional data is determined by the implementation.
+
+```java
+public static final Codec<HolderSet<WorldClock>> HOLDER_SET_CODEC = RegistryCodecs.holder(
+    // The registry resource key.
+    Registries.WORLD_CLOCK,
+    // Optional: The codec used to serialize the object.
+    WorldClock.DIRECT_CODEC,
+    // Optional: When `false` (default), unwraps the list if there is only one element.
+    false
+);
+```
+
+```json5
+// Direct holder sets
+
+// Throws an error if the boolean is `true`
+// Otherwise represents a list with one element.
+"minecraft:overworld"
+
+// A list with multiple elements.
+[
+    // A referenced world clock.
+    "minecraft:the_end",
+    // An inlined world clock.
+    {}
+]
+
+// Named holder sets
+
+// Points to a tag at 'data/neoforge/tags/world_clock/ignores/pause_command.json'.
+"#neoforge:ignores/pause_command"
+
+// Custom holder sets
+
+{
+    // The registry key of the `HolderSetType`.
+    "type": "neoforge:or",
+    // And data associated with the type.
+    "values": [
+        "minecraft:overworld",
+        [
+            "minecraft:the_end",
+            {}
+        ],
+        "#neoforge:ignores/pause_command"
+    ]
+}
+```
+
+
 [DataFixerUpper]: https://github.com/Mojang/DataFixerUpper
+[datareg]: ../concepts/registries.md#datapack-registries
 [gson]: https://github.com/google/gson
 [conditions]: ../resources/server/conditions.md
 [transformer]: #transformer-codecs

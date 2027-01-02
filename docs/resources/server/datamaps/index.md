@@ -2,7 +2,7 @@
 
 A data map contains data-driven, reloadable objects that can be attached to a registered object. This system allows for more easily data-driving game behavior, as they provide functionality such as syncing or conflict resolution, leading to a better and more configurable user experience. You can think of [tags] as registry object ➜ boolean maps, while data maps are more flexible registry object ➜ object maps. Similar to [tags], data maps will add to their corresponding data map rather than overwriting.
 
-Data maps can be attached to both static, built-in, registries and dynamic data-driven datapack registries. Data maps support [reloading][reloading] through the use of the `/reload` command or any other means that reload server resources.
+Data maps can be attached to both static, built-in, registries and dynamic, data-driven datapack registries. Data maps support [reloading][reloading] through the use of the `/reload` command or any other means that reload server resources.
 
 NeoForge provides various [built-in data maps][builtin] for common use cases, replacing hardcoded vanilla fields. More info can be found in the linked article.
 
@@ -111,7 +111,7 @@ Data maps may support custom [removers] with additional arguments. To supply the
 
 ## Custom Data Maps
 
-To begin, we define the format of our data map entries. **Data map entries must be immutable**, making records ideal for this. Reiterating our example from above with two float values `amount` and `chance`, our data map entries will look something like this:
+To begin, we define the format of our data map entries. **Data map entries must be immutable**, so making records ideal for this. Reiterating our example from above with two float values `amount` and `chance`, our data map entry would look something like this:
 
 ```java
 public record ExampleData(float amount, float chance) {}
@@ -122,7 +122,7 @@ Like many other things, data maps are serialized and deserialized using [codecs]
 ```java
 public record ExampleData(float amount, float chance) {
     public static final Codec<ExampleData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.FLOAT.fieldOf("amount").forGetter(ExampleData::amount),
+            ExtraCodecs.NON_NEGATIVE_FLOAT.fieldOf("amount").forGetter(ExampleData::amount),
             Codec.floatRange(0, 1).fieldOf("chance").forGetter(ExampleData::chance)
     ).apply(instance, ExampleData::new));
 }
@@ -135,7 +135,7 @@ Next, we create the data map itself:
 // Adjust the types accordingly if you want to create a data map for a different registry.
 public static final DataMapType<Item, ExampleData> EXAMPLE_DATA = DataMapType.builder(
         // The ID of the data map. Data map files for this data map will be located at
-        // <yourmodid>:examplemod/data_maps/item/example_data.json.
+        // 'data/examplemod/data_maps/item/example_data.json'.
         Identifier.fromNamespaceAndPath("examplemod", "example_data"),
         // The registry to register the data map for.
         Registries.ITEM,
@@ -171,23 +171,23 @@ public static final DataMapType<Item, ExampleData> EXAMPLE_DATA = DataMapType.bu
 
 ### Usage
 
-As data maps can be used on any registry, they must be queried through `Holder`s, not through actual registry objects. Moreover, it will only work for reference holders, not `Direct` holders. However, most places will return a reference holder, for example `Registry#wrapAsHolder`, `Registry#getHolder` or the different `builtInRegistryHolder` methods, so in most situations this shouldn't be a problem.
+As data maps can be used on any registry, they must be queried through `Holder`s, not through actual registry objects. Moreover, it will only work for reference holders, not `Direct` holders. However, most places will return a reference holder, for example `Registry#wrapAsHolder`, `HolderGetter#getOrThrow`, or the different `builtInRegistryHolder` methods, so this shouldn't be a problem.
 
-You can then query the data map value via `Holder#getData(DataMapType)`. If an object does not have a data map value attached, the method will return `null`. Reusing our `ExampleData` from before, let's use them to heal the player whenever he picks them up:
+You can then query the data map value via `Holder#getData(DataMapType)`. If an object does not have a data map value attached, the method will return `null`. Reusing our `ExampleData` from before, let's use them to heal the player whenever they pick the item up:
 
 ```java
 @SubscribeEvent // on the game event bus
 public static void itemPickup(ItemEntityPickupEvent.Post event) {
     ItemStack stack = event.getOriginalStack();
-    // Get a Holder<Item> via ItemStack#getItemHolder.
-    Holder<Item> holder = stack.getItemHolder();
+    // Get a Holder<Item> via ItemStack#typeHolder.
+    Holder<Item> holder = stack.typeHolder();
     // Get the data from the holder.
     //highlight-next-line
     ExampleData data = holder.getData(EXAMPLE_DATA);
     if (data != null) {
         // The values are present, so let's do something with them!
         Player player = event.getPlayer();
-        if (player.getLevel().getRandom().nextFloat() > data.chance()) {
+        if (player.level().getRandom().nextFloat() < data.chance()) {
             player.heal(data.amount());
         }
     }
@@ -208,7 +208,7 @@ While `DataMapType` has two generics `R` (registry type) and `T` (data map value
 
 A merger can be used to handle conflicts between multiple data packs that attempt to add a value for the same object. The default merger (`DataMapValueMerger#defaultMerger`) will overwrite existing values (from e.g. data packs with lower priority) with new values, so a custom merger is necessary if this isn't the desired behavior.
 
-The merger will be given the two conflicting values, as well as the objects the values are being attached to (as an `Either<TagKey<R>, ResourceKey<R>>`, since values can be attached to all objects in a tag or a single object) and the object's owning registry, and should return the value that should actually be attached. Generally, mergers should simply merge and not perform overwrites if possible (i.e. only if merging the normal way doesn't work). If a data pack wants to bypass the merger, it should specify the `replace` field on the object (see [Adding Values][add]).
+The merger will be given the two conflicting values, as well as the objects the values are being attached to (as an `Either<TagKey<R>, ResourceKey<R>>`, since values can be attached to all objects in a tag or a single object) and the object's owning registry, returning the value that should actually be attached. Generally, mergers should simply merge and not perform overwrites if possible (i.e. only if merging the normal way doesn't work). If a data pack wants to bypass the merger, it should specify the `replace` field on the object (see [Adding Values][add]).
 
 Let's imagine a scenario where we have a data map that adds integers to items. We could then simply resolve conflicts by adding both values, like so:
 
@@ -235,14 +235,14 @@ AdvancedDataMapType<Item, Integer> ADVANCED_MAP = AdvancedDataMapType.builder(..
 ```
 
 :::tip
-NeoForge provides default mergers for lists, sets and maps in `DataMapValueMerger`.
+NeoForge provides default mergers for lists, sets, and maps in `DataMapValueMerger`.
 :::
 
 ### Removers
 
 Similar to mergers for more complex data, removers can be used for proper handling of `remove` clauses for an element. The default remover (`DataMapValueRemover.Default.INSTANCE`) will simply remove any and all information related to the specified object, so we want to use a custom remover to remove only parts of the object's data.
 
-The codec passed to the builder (read on) will be used to decode remover instances. The remover will then be passed the value currently attached to the object and its source, and should return an `Optional` of the value to replace the old value. Alternatively, an empty `Optional` will lead to the value being actually removed.
+The codec passed to the builder (read on) will be used to decode remover instances. The remover will then be passed the value currently attached to the object and its source, returning an `Optional` of the value to replace the old value. Alternatively, an empty `Optional` will lead to the value being actually removed.
 
 Consider the following example of a remover that will remove a value with a specific key from a `Map<String, String>`-based data map:
 
@@ -316,17 +316,17 @@ public class MyDataMapProvider extends DataMapProvider {
     }
     
     @Override
-    protected void gather() {
+    protected void gather(HolderLookup.Provider provider) {
         // We create a builder for the EXAMPLE_DATA data map and add our entries using #add.
         this.builder(EXAMPLE_DATA)
                 // We turn on replacing. Don't ever ship a mod like this! This is purely for educational purposes.
                 .replace(true)
                 // We add the value "amount": 10, "chance": 1 for all slabs. The boolean parameter controls
                 // the "replace" field, which should always be false in a mod.
-                .add(ItemTags.SLABS, new ExampleData(10, 1), false)
+                .add(ItemTags.SLABS, new ExampleData(10f, 1f), false)
                 // We add the value "amount": 5, "chance": 0.2 for apples.
-                .add(Items.APPLE.builtInRegistryHolder(), new ExampleData(5, 0.2f), false) // Can also use Registry#wrapAsHolder to get the holder of a registry object
-                // We remove wooden slabs again.
+                .add(Items.APPLE.builtInRegistryHolder(), new ExampleData(5f, 0.2f), false) // Can also use Registry#wrapAsHolder to get the holder of a registry object
+                // We remove wooden slabs.
                 .remove(ItemTags.WOODEN_SLABS)
                 // We add a mod loaded condition for Botania, because why not.
                 .conditions(new ModLoadedCondition("botania"));
@@ -366,9 +366,7 @@ Like all data providers, don't forget to add the provider to the event:
 ```java
 @SubscribeEvent // on the mod event bus
 public static void gatherData(GatherDataEvent.Client event) {
-    // Call event.createDatapackRegistryObjects(...) first if adding datapack objects
-
-    event.createProvider(MyDataMapProvider::new);
+    event.addProvider(MyDataMapProvider::new);
 }
 ```
 

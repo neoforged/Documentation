@@ -7,13 +7,13 @@ Menus are one type of backend for Graphical User Interfaces, or GUIs; they handl
 
 ## `MenuType`
 
-Menus are created and removed dynamically and as such are not registry objects. As such, another factory object is registered instead to easily create and refer to the *type* of the menu. For a menu, these are `MenuType`s.
+Menus are created and removed dynamically and are not registry objects. Therefore, another factory object is registered instead to easily create and refer to the *type* of the menu. For a menu, these are `MenuType`s.
 
 `MenuType`s must be [registered].
 
 ### `MenuSupplier`
 
-A `MenuType` is created by passing in a `MenuSupplier` and a `FeatureFlagSet` to its constructor. A `MenuSupplier` represents a function which takes in the id of the container and the inventory of the player viewing the menu, and returns a newly created [`AbstractContainerMenu`][acm].
+A `MenuType` is created by passing in a `MenuSupplier` and a [`FeatureFlagSet`][featureflags] to its constructor. A `MenuSupplier` represents a function which takes in the id of the container and the inventory of the player viewing the menu, returning a newly created [`AbstractContainerMenu`][acm].
 
 ```java
 // For some DeferredRegister<MenuType<?>> REGISTER
@@ -32,18 +32,18 @@ The container identifier is unique for an individual player. This means that the
 
 The `MenuSupplier` is usually responsible for creating a menu on the client with dummy data references used to store and interact with the synced information from the server data holder.
 
-### `IContainerFactory`
+### `ExtendedMenuSupplier`
 
-If additional information is needed on the client (e.g. the position of the data holder in the world), then the subclass `IContainerFactory` can be used instead. In addition to the container id and the player inventory, this also provides a `RegistryFriendlyByteBuf` which can store additional information that was sent from the server. A `MenuType` can be created using an `IContainerFactory` via `IMenuTypeExtension#create`.
+If additional information is needed on the client (e.g. the position of the data holder in the world), then the subclass `ExtendedMenuSupplier` should be used instead. In addition to the container id and the player inventory, this also provides a `RegistryFriendlyByteBuf` which can store additional information that was sent from the server. A `MenuType` can be created using an `ExtendedMenuSupplier` via `IMenuTypeExtension#create`.
 
 ```java
 // For some DeferredRegister<MenuType<?>> REGISTER
-public static final Supplier<MenuType<MyMenuExtra>> MY_MENU_EXTRA = REGISTER.register("my_menu_extra", () -> IMenuTypeExtension.create(MyMenu::new));
+public static final Supplier<MenuType<MyMenuExtra>> MY_MENU_EXTRA = REGISTER.register("my_menu_extra", () -> IMenuTypeExtension.create(MyMenuExtra::new));
 
 // In MyMenuExtra, an AbstractContainerMenu subclass
 public MyMenuExtra(int containerId, Inventory playerInv, FriendlyByteBuf extraData) {
     super(MY_MENU_EXTRA.get(), containerId);
-    // Store extra data from buffer
+    // Read extra data from the buffer
     // ...
 }
 ```
@@ -53,7 +53,7 @@ public MyMenuExtra(int containerId, Inventory playerInv, FriendlyByteBuf extraDa
 All menus are extended from `AbstractContainerMenu`. A menu takes in two parameters, the [`MenuType`][mt], which represents the type of the menu itself, and the container id, which represents the unique identifier of the menu for the current accessor.
 
 :::note
-The menu identifier cycles through 0-99, incrementing whenever a player opens a menu.
+The container identifier cycles through 0-99, incrementing whenever a player opens a menu.
 :::
 
 Each menu should contain two constructors: one used to initialize the menu on the server and one used to initialize the menu on the client. The constructor used to initialize the menu on the client is the one supplied to the `MenuType`. Any fields that the server menu constructor contains should have some default for the client menu constructor.
@@ -78,9 +78,9 @@ Each menu implementation must implement two methods: `#stillValid` and [`#quickM
 
 ### `#stillValid` and `ContainerLevelAccess`
 
-`#stillValid` determines whether the menu should remain open for a given player. This is typically directed to the static `#stillValid` which takes in a `ContainerLevelAccess`, the player, and the `Block` this menu is attached to. The client menu must always return `true` for this method, which the static `#stillValid` does default to. This implementation checks whether the player is within eight blocks of where the data storage object is located.
+`#stillValid` determines whether the menu should remain open for a given player. This is typically directed to the static `#stillValid` which takes in a `ContainerLevelAccess`, the player, and the `Block` this menu is attached to. The client menu must always return `true` for this method, which the static `#stillValid` does default to. This implementation checks whether the player is at most 4 blocks outside the [block interaction range][attributes] (by default, 8.5 blocks total) of where the data storage object is located.
 
-A `ContainerLevelAccess` supplies the current level and block position within an enclosed scope. When constructing the menu on the server, a new access can be created by calling `ContainerLevelAccess#create`. The client menu constructor can pass in `ContainerLevelAccess#NULL`, which will do nothing.
+A `ContainerLevelAccess` supplies the current level and block position within an enclosed scope, typically for running server-only logic. When constructing the menu on the server, a new access can be created by calling `ContainerLevelAccess#create`. The client menu constructor can pass in `ContainerLevelAccess#NULL`, which will do nothing.
 
 ```java
 // Client menu constructor
@@ -102,13 +102,13 @@ public boolean stillValid(Player player) {
 
 ### Data Synchronization
 
-Some data needs to be present on both the server and the client to display to the player. To do this, the menu implements a basic layer of data synchronization such that whenever the current data does not match the data last synced to the client. For players, this is checked every tick.
+Some data needs to be present on both the server and client to display to the player. To do this, the menu implements a basic layer of data synchronization whenever the current data does not match the data last synced to the client. For players, this is checked every tick.
 
 Minecraft supports two forms of data synchronization by default: [`ItemStack`s][itemstack] via `Slot`s and integers via `DataSlot`s. `Slot`s and `DataSlot`s are views which hold references to data storages that can be be modified by the player in a screen, assuming the action is valid. Each method of data synchronization will add an argument to the server menu constructor, while the client will create a dummy instance used to write the data sent from the server.
 
 #### `DataSlot`
 
-A `DataSlot` is an abstract class which should implement a getter and setter to reference the data stored in the data storage object. The client menu constructor should always supply a new instance via `DataSlot#standalone`. The data slot can then be added to the menu using `#addDataSlot`.
+A `DataSlot` is an abstract class which implements a getter and setter to reference the data stored in the data storage object on the server. The client menu constructor, on the other hand, should always supply a new instance via `DataSlot#standalone`. The data slot can then be added to the menu using `#addDataSlot`.
 
 These, along with slots, should be recreated every time a new menu is initialized.
 
@@ -141,7 +141,7 @@ public MyMenuAccess(int containerId, Inventory playerInventory, DataSlot dataSin
 
 #### `ContainerData`
 
-If multiple integers need to be synced to the client, a `ContainerData` can be used to reference the integers instead. This interface functions as an index lookup such that each index represents a different integer. `ContainerData`s can also be constructed in the data object itself if the `ContainerData` is added to the menu through `#addDataSlots`. The method creates a new `DataSlot` for the amount of data specified by the interface. The client menu constructor should always supply a new instance via `SimpleContainerData`.
+If multiple integers need to be synced to the client, a `ContainerData` can be used to reference the integers instead. This interface functions as an index lookup, where each index represents a different data value in the backing holder. `ContainerData`s can also be constructed in the data holder itself if the `ContainerData` is added to the menu through `#addDataSlots`. The method creates a new `DataSlot` for the count specified by the interface. The client menu constructor should always supply a new instance via `SimpleContainerData`.
 
 ```java
 // Assume we have a ContainerData of size 3
@@ -167,9 +167,9 @@ public MyMenuAccess(int containerId, Inventory playerInventory, ContainerData da
 
 A `Slot` represents a reference to some [`ItemStack`][itemstack] in an inventory. Each `Slot` has at least four parameters: the inventory the stacks are within, the index of the stack this slot is specifically representing, and the x and y position of where the top-left position of the slot will render on the screen relative to `AbstractContainerScreen#leftPos` and `#topPos`. Any additional parameters usually provide context for the slot to handle unique behavior, such as taking in only items that are considered fuel or preventing items from being taken out. 
 
-The server menu constructor should take in the inventory instance or view. The client menu constructor, meanwhile, should always supply an empty instance of an inventory of the same size to write the server data to. The desired slot or one of its subtypes can then be added to the menu using `#addSlot`.
+The server menu constructor should typically take in the inventory instance or view. The client menu constructor, meanwhile, should always supply an empty instance of an inventory of the same size to write the server data to. The desired slot or one of its subtypes can then be added to the menu using `#addSlot`.
 
-For a [`Container`][container], the client menu will typically pass in a `SimpleContainer` and be added using regular `Slot`s. For the [`ResourceHandler<ItemResource>` capability][cap], the client menu will typically pass in a `ItemStacksResourceHandler` and be added using `ResourceHandlerSlot`s.
+For a [`Container`][container], the client menu will typically pass in a `SimpleContainer` and be added using regular `Slot`s. For the [`ResourceHandler<ItemResource>` capability][cap], the client menu will typically pass in a `ItemStacksResourceHandler` to be added using `ResourceHandlerSlot`s.
 
 In most cases, any slots the menu contains is first added, followed by the player's inventory, and finally concluded with the player's hotbar. To access any individual `Slot` from the menu, the index must be calculated based upon the order of which slots were added.
 
@@ -212,18 +212,18 @@ public MyMenuAccess(int containerId, Inventory playerInventory, StacksResourceHa
                 // The x position relative to leftPos
                 // Vanilla slots are 18 units by default
                 // startX + columnIndex * slotRenderWidth
-                44 + i * 18,
+                44 + i * AbstractContainerMenu.SLOT_SIZE,
                 // The y position relative to topPos
                 // Vanilla slots are 18 units by default
                 // startY + rowIndex * slotRenderHeight
-                20 + j * 18
+                20 + j * AbstractContainerMenu.SLOT_SIZE
             ))
         }
     }
 
-    // Add slots for player inventory (all 27 + 9 hotbar slots)
+    // Add slots for player inventory (all 27 + 9 hotbar slots).
     // If you want to customize the 9x3 + 9 grid to something else,
-    // loop through like above
+    // loop through like above.
     this.addStandardInventorySlots(
         playerInventory,
         // The starting x position relative to leftPos
@@ -238,9 +238,9 @@ public MyMenuAccess(int containerId, Inventory playerInventory, StacksResourceHa
 
 #### `#quickMoveStack`
 
-`#quickMoveStack` is the second method that must be implemented by any menu. This method is called whenever a stack has been shift-clicked, or quick moved, out of its current slot until the stack has been fully moved out of its previous slot or there is no other place for the stack to go. The method returns a copy of the stack in the slot being quick moved.
+`#quickMoveStack` is the second method that must be implemented by any menu. This method is called whenever a stack has been shift-clicked, or quick moved, out of its current slot until the stack has been fully moved from its previous slot or there is no other place for the stack to go. The method returns a copy of the moved stack, or the empty stack if nothing more can be moved.
 
-Stacks are typically moved between slots using `#moveItemStackTo`, which moves the stack into the first available slot. It takes in the stack to be moved, the first slot index (inclusive) to try and move the stack to, the last slot index (exclusive), and whether to check the slots from first to last (when `false`) or from last to first (when `true`).
+Stacks are typically moved between slots using `#moveItemStackTo`, which moves the stack into the first available slot. It takes in the stack to be moved, the first slot index (inclusive) to try and move the stack to, the last slot index (exclusive), and whether to check the slots from first to last (when `false`) or from last to first (when `true`). It returns whether any amount of the stack has been moved.
 
 Across Minecraft implementations, this method is fairly consistent in its logic:
 
@@ -320,17 +320,13 @@ public ItemStack quickMoveStack(Player player, int quickMovedSlotIndex) {
         quickMovedSlot.onTake(player, rawStack);
     }
 
-    return quickMovedStack; // Return the slot stack
+    return quickMovedStack; // Return the moved slot stack
 }
 ```
 
 ## Opening a Menu
 
-Once a menu type has been registered, the menu itself has been finished, and a [screen] has been attached, a menu can then be opened by the player. Menus can be opened by calling `IPlayerExtension#openMenu` on the logical server. The method takes in the `MenuProvider` of the server side menu and optionally a `Consumer<RegistryFriendlyByteBuf>` if extra data needs to be synced to the client.
-
-:::note
-`IPlayerExtension#openMenu` with the `Consumer<RegistryFriendlyByteBuf>` parameter should only be used if a menu type was created using an [`IContainerFactory`][icf].
-:::
+Once a menu type has been registered, the menu itself has been finished, and a [screen] has been attached, a menu can then be opened by the player. Menus can be opened by calling `Player#openMenu` on the logic server. This take in the `MenuProvider` of the server side menu.
 
 #### `MenuProvider`
 
@@ -346,6 +342,30 @@ serverPlayer.openMenu(new SimpleMenuProvider(
     Component.translatable("menu.title.examplemod.mymenu")
 ));
 ```
+
+If the menu requires additional data on the client, then the `MenuProvider` should override one of the `IMenuProviderExtension#writeClientSideData` methods containing the data to write to the buffer.
+
+```java
+// In some implementation with access to the Player on the logical server (e.g. ServerPlayer instance)
+// Assume we have ServerPlayer serverPlayer
+serverPlayer.openMenu(
+    new SimpleMenuProvider(
+        (containerId, playerInventory, player) -> new MyMenuExtra(containerId, playerInventory, /* server parameters */),
+        Component.translatable("menu.title.examplemod.mymenu")
+    ) {
+
+        @Override
+        public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
+            // Write extra data to the buffer
+            // You can also override the method that takes in a `ServerPlayer` as the first parameter if needed
+            // ...
+        }
+});
+```
+
+:::note
+Overriding `IMenuProviderExtension#writeClientSideData` on the `MenuProvider` should only be done if a menu type was created using an [`ExtendedMenuSupplier`][icf].
+:::
 
 ### Common Implementations
 
@@ -366,8 +386,8 @@ public MenuProvider getMenuProvider(BlockState state, Level level, BlockPos pos)
 
 @Override
 public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult result) {
-    if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
-        serverPlayer.openMenu(state.getMenuProvider(level, pos));
+    if (!level.isClientSide()) {
+        player.openMenu(state.getMenuProvider(level, pos));
     }
 
     return InteractionResult.SUCCESS;
@@ -388,8 +408,8 @@ public class MyMob extends Mob implements MenuProvider {
 
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (!this.level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
-            serverPlayer.openMenu(this);
+        if (!this.level().isClientSide()) {
+            player.openMenu(this);
         }
 
         return InteractionResult.SUCCESS;
@@ -401,14 +421,16 @@ public class MyMob extends Mob implements MenuProvider {
 Once again, this is the simplest way to implement the logic, not the only way.
 :::
 
-[registered]: ../concepts/registries.md#methods-for-registering
 [acm]: #abstractcontainermenu
-[mt]: #menutype
-[qms]: #quickmovestack
+[attributes]: ../entities/attributes.md
 [cap]: capabilities.md#neoforge-provided-capabilities
 [container]: container.md
-[screen]: ../rendering/screens.md
-[icf]: #icontainerfactory
-[side]: ../concepts/sides.md#the-logical-side
+[featureflags]: ../advanced/featureflags.md
+[icf]: #extendedmenusupplier
 [interaction]: ../items/interactions.md#right-clicking-an-item
 [itemstack]: ../items/index.md#itemstacks
+[mt]: #menutype
+[qms]: #quickmovestack
+[registered]: ../concepts/registries.md#methods-for-registering
+[screen]: ../rendering/screens.md
+[side]: ../concepts/sides.md#the-logical-side

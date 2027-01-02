@@ -1,3 +1,6 @@
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Feature Flags
 
 Feature flags are a system that allows developers to gate a set of features behind some set of required flags, that being registered elements, gameplay mechanics, data pack entries or some other unique system to your mod.
@@ -87,28 +90,31 @@ DeferredBlock<Block> EXPERIMENTAL_BLOCK = BLOCKS.registerSimpleBlock("experiment
     .requiredFeatures(EXPERIMENTAL) // mark as requiring the 'EXPERIMENTAL' flag
 );
 
-// BlockItems are special in that the required features are inherited from their respective Blocks.
-// The same is also true for spawn eggs and their respective EntityTypes.
+// BlockItems inherit the required features from their respective Blocks when using one of the
+// DeferredRegister.Items#registerSimpleBlockItem methods. Otherwise the link must be added to
+// the properties manually.
+// A similar thing occurs for spawn eggs and their respective EntityTypes only when set via
+// Item.Properties#spawns. Directly using #component requires adding the link manually.
 DeferredItem<BlockItem> EXPERIMENTAL_BLOCK_ITEM = ITEMS.registerSimpleBlockItem(EXPERIMENTAL_BLOCK);
 
 // EntityType
-DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, "examplemod");
-DeferredHolder<EntityType<?>, EntityType<ExperimentalEntity>> EXPERIMENTAL_ENTITY = ENTITY_TYPES.register("experimental", registryName -> EntityType.Builder.of(ExperimentalEntity::new, MobCategory.AMBIENT)
+DeferredRegister.Entities ENTITY_TYPES = DeferredRegister.createEntities("examplemod");
+DeferredHolder<EntityType<?>, EntityType<ExperimentalEntity>> EXPERIMENTAL_ENTITY = ENTITY_TYPES.registerEntityType(
+    "experimental", ExperimentalEntity::new, MobCategory.AMBIENT, builder -> builder
     .requiredFeatures(EXPERIMENTAL) // mark as requiring the 'EXPERIMENTAL' flag
-    .build(ResourceKey.create(Registries.ENTITY_TYPE, registryName))
 );
 
 // MenuType
 DeferredRegister<MenuType<?>> MENU_TYPES = DeferredRegister.create(Registries.MENU, "examplemod");
 DeferredHolder<MenuType<?>, MenuType<ExperimentalMenu>> EXPERIMENTAL_MENU = MENU_TYPES.register("experimental", () -> new MenuType<>(
     // Using vanilla's MenuSupplier:
-    // This is used when your menu is not encoding complex data during `player.openMenu`. Example:
+    // This is used when your menu is not encoding complex data during `ServerPlayer#openMenu`. Example:
     // (windowId, inventory) -> new ExperimentalMenu(windowId, inventory),
 
-    // Using NeoForge's IContainerFactory:
-    // This is used when you wish to read complex data encoded during `player.openMenu`.
+    // Using NeoForge's ExtendedMenuSupplier:
+    // This is used when you wish to read complex data encoded during `ServerPlayer#openMenu`.
     // Casting is important here, as `MenuType` specifically expects a `MenuSupplier`.
-    (IContainerFactory<ExperimentalMenu>) (windowId, inventory, buffer) -> new ExperimentalMenu(windowId, inventory, buffer),
+    (ExtendedMenuSupplier<ExperimentalMenu>) (windowId, inventory, buffer) -> new ExperimentalMenu(windowId, inventory, buffer),
     
     FeatureFlagSet.of(EXPERIMENTAL) // mark as requiring the 'EXPERIMENTAL' flag
 ));
@@ -128,7 +134,7 @@ DeferredHolder<Potion, ExperimentalPotion> EXPERIMENTAL_POTION = POTIONS.registe
 // GameRule
 DeferredRegister<GameRule> GAME_RULES = DefeferredRegister.create(Registries.GAME_RULE, "examplemod");
 DeferredHolder<GameRule, GameRule> EXPERIMENTAL_GAME_RULE = GAME_RULES.register("experimental", registryName -> new GameRule(
-    GameRuleCategory.MISC, GameRuleType.BOOL, BoolArgumentType.bool(), GameRuleTypeVisitor::visitBoolean, Codec.BOOL, bool -> bool ? 1 : 0, false,
+    GameRuleCategory.MISC, GameRuleType.BOOL, BooleanArgument.INSTANCE, GameRuleTypeVisitor::visitBoolean, Codec.BOOL, bool -> bool ? 1 : 0, false,
     FeatureFlagSet.of(EXPERIMENTAL) // mark as requiring the 'EXPERIMENTAL' flag
 ));
 ```
@@ -139,13 +145,13 @@ In order to validate if features should be enabled or not, you must first acquir
 
 ```java
 level.enabledFeatures(); // from a 'LevelReader' instance
-entity.level().enabledFeatures(); // from a 'Entity' instance
+entity.level().enabledFeatures(); // from an 'Entity' instance
 
 // Client Side
-minecraft.getConnection().enabledFeatures();
+minecraft.getConnection().enabledFeatures(); // from a 'Minecraft' instance
 
 // Server Side
-server.getWorldData().enabledFeatures();
+server.getWorldData().enabledFeatures(); // from a 'MinecraftServer' instance
 ```
 
 To validate if any `FeatureFlagSet` is enabled, you can pass the enabled features to `FeatureFlagSet#isSubsetOf`, and for validating if a specific `FeatureElement` is enabled, you can invoke `FeatureElement#isEnabled`.
@@ -155,27 +161,27 @@ To validate if any `FeatureFlagSet` is enabled, you can pass the enabled feature
 :::
 
 ```java
-requiredFeatures.isSubsetOf(enabledFeatures);
-featureElement.isEnabled(enabledFeatures);
-itemStack.isItemEnabled(enabledFeatures);
+requiredFeatures.isSubsetOf(enabledFeatures); // from a 'FeatureFlagSet' instance
+featureElement.isEnabled(enabledFeatures); // from a 'FeatureElement' instance
+itemStack.isItemEnabled(enabledFeatures); // from an 'ItemStack' instance
 ```
 
 ## Feature Packs
 
-_See also: [Resource Packs](../resources/index.md#assets), [Data Packs](../resources/index.md#data) and [Pack.mcmeta](../resources/index.md#packmcmeta)_
+_See also: [Resource Packs][resourcepacks], [Data Packs][datapacks] and [Pack.mcmeta][packmcmeta]_
 
 Feature packs are a type of pack that not only loads resources and/or data, but also has the ability to toggle on a given set of feature flags. These flags are defined in the `pack.mcmeta` JSON file at the root of this pack, which follows the below format:
 
 :::note
-This file differs from the one in your mod's `resources/` directory. This file defines a brand new feature pack and thus must be in its own folder.
+This file differs from the one in your main pack found at the root of the mod's `resources/` directory. This file defines a brand new feature pack and thus must be in a separate location.
 :::
 
 ```json5
 {
     "features": {
         "enabled": [
-            // Identifier of a Feature flag to be enabled
-            // Must be a valid registered flag
+            // Identifier of a feature flag to enable.
+            // Must be a valid registered flag.
             "examplemod:experimental"
         ]
     },
@@ -183,7 +189,7 @@ This file differs from the one in your mod's `resources/` directory. This file d
 }
 ```
 
-There are a couple of ways for users to obtain a feature pack, namely installing them from an external source as a datapack, or downloading a mod that has a built-in feature pack. Both of these then need to be installed differently depending on the [physical side](../concepts/sides.md).
+There are a couple of ways for users to obtain a feature pack, namely installing them from an external source as a datapack, or downloading a mod that has a built-in feature pack. Both of these then need to be installed differently depending on the [physical side][sides].
 
 ### Built-In
 
@@ -224,7 +230,7 @@ public static void addFeaturePacks(final AddPackFindersEvent event) {
 #### Enabling in Singleplayer
 
 1. Create a new world.
-2. Navigate to the Experiments screen.
+2. Navigate to More -> Experiments.
 3. Toggle on the desired packs.
 4. Confirm changes by clicking `Done`.
 
@@ -240,7 +246,7 @@ External packs are provided to your users in datapack form.
 #### Installation in Singleplayer
 
 1. Create a new world.
-2. Navigate to the datapack selection screen.
+2. Navigate to the More -> Datapacks.
 3. Drag and drop the datapack zip file onto the game window.
 4. Move the newly available datapack over to the `Selected` packs list.
 5. Confirm changes by clicking `Done`.
@@ -265,32 +271,65 @@ Enabling Feature Packs can only be done during initial world creation, and they 
 
 ### Data Generation
 
-_See also: [Datagen](../resources/index.md#data-generation)_
+_See also: [Datagen][datagen]_
 
 Feature packs can be generated during regular mod datagen. This is best used in combination with built-in packs, but it is also possible to zip up the generated result and share it as an external pack. Just choose one, i.e. don't provide it as an external pack and also bundle it as a built-in pack.
+
+<Tabs>
+<TabItem value="json" label="JSON">
+
+```json5
+// 'data/examplemod/datapacks/experimental/pack.mcmeta'
+{
+    "features": {
+        // Set of Feature flags this pack should enable.
+        "enabled": [
+            "examplemod:experimental"
+        ]
+    },
+    "pack": {
+        // Description displayed in the Experiments screen.
+        "description": "Enabled experimental features for ExampleMod",
+        "max_format": 129,
+        "min_format": 129
+    }
+}
+```
+
+</TabItem>
+
+<TabItem value="datagen" label="Datagen" default>
 
 ```java
 @SubscribeEvent // on the mod event bus
 public static void gatherData(final GatherDataEvent.Client event) {
-    DataGenerator generator = event.getGenerator();
-    
     // To generate a feature pack, you must first obtain a pack generator instance for the desired pack.
-    // generator.getBuiltinDatapack(<shouldGenerate>, <namespace>, <path>);
-    // This will generate the feature pack into the following path:
-    // ./data/<namespace>/datapacks/<path>
-    PackGenerator featurePack = generator.getBuiltinDatapack(true, "examplemod", "experimental");
-        
-    // Register a provider to generate the `pack.mcmeta` file.
+    // Since 'AddPackFindersEvent' registered a pack to 'examplemod:data/examplemod/datapacks/experimental',
+    // the files must be generated within 'data/examplemod/datapacks/experimental' in the root directory.
+    PackGatherer.WithRegistries featurePack = event.subpack(
+        'data/examplemod/datapacks/experimental'
+    );
+
+    // Add the `PackMetadataGenerator` provider to generate the `pack.mcmeta` file.
     featurePack.addProvider(output -> PackMetadataGenerator.forFeaturePack(
             output,
             
-            // Description displayed in the Experiments screen
+            // Description displayed in the Experiments screen.
             Component.literal("Enabled experimental features for ExampleMod"),
             
-            // Set of Feature flags this pack should enable
+            // Set of Feature flags this pack should enable.
             FeatureFlagSet.of(EXPERIMENTAL)
     ));
     
-    // Register additional providers (recipes, loot tables) to `featurePack` to write any generated resources into this pack, rather than the root pack.
+    // Add additional providers (recipes, loot tables) to `featurePack` to generate any resources into this pack, rather than the root pack.
 }
 ```
+
+</TabItem>
+</Tabs>
+
+[datagen]: ../resources/index.md#data-generation
+[datapacks]: ../resources/index.md#data
+[packmcmeta]: ../resources/index.md#packmcmeta
+[resourcepacks]: ../resources/index.md#assets
+[sides]: ../concepts/sides.md

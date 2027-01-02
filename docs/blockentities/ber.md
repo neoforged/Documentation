@@ -2,7 +2,6 @@
 
 A `BlockEntityRenderer`, often abbreviated as BER, is used to 'render' [blocks][block] in a way that cannot be represented with a [static baked model][model] (JSON, OBJ, others). For example, this could be used to dynamically render container contents of a chest-like block. A block entity renderer requires the block to have a [`BlockEntity`][blockentity], even if the block does not store any data otherwise.
 
-
 BERs directly implements the `BlockEntityRenderer`, which submits its [features] for rendering:
 
 ```java
@@ -41,16 +40,26 @@ public class MyBlockEntityRenderer implements BlockEntityRenderer<MyBlockEntity,
 }
 ```
 
-Now that we have our BER, we also need to register and connect it to its owning block entity. This is done in [`EntityRenderersEvent.RegisterRenderers`][event] like so:
+Now that we have our BER, we also need to register and connect it to its owning block entity. This is done through its corresponding [client registry][clientreg] `ClientRegistries.BLOCK_ENTITY_RENDERER`. Given that the key must match to an existing `BlockEntityType`, NeoForge provides `DependentDeferredRegister.BlockEntityRenderers` to help with the registration:
 
 ```java
-@SubscribeEvent // on the mod event bus only on the physical client
-public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
-    event.registerBlockEntityRenderer(
-            // The block entity type to register the renderer for.
-            MyBlockEntities.MY_BLOCK_ENTITY.get(),
-            // A function of BlockEntityRendererProvider.Context to BlockEntityRenderer.
-            MyBlockEntityRenderer::new
+// The register for the block entity renderers.
+// Remember that this must be registered to the mod event bus
+// only on the physical client.
+public static final DependentDeferredRegister.BlockEntityRenderers BLOCK_ENTITY_RENDERERS =
+    DependentDeferredRegister.createBlockEntityRenderers(ExampleMod.MOD_ID);
+
+// We don't need the result of the renderer, so it can be added in some location
+// during mod construction.
+
+// This should be called in your mod's client constructor.
+public static void registerEntityRenderers() {
+    BLOCK_ENTITY_RENDERERS.registerRenderer(
+        // The block entity deferred holder to register the renderer for.
+        MyBlockEntities.MY_BLOCK_ENTITY,
+        // A function taking in the `BlockEntityRendererProvider.Context` and
+        // returning the `BlockEntityRenderer`.
+        MyBlockEntityRenderer::new
     );
 }
 ```
@@ -65,12 +74,12 @@ public class MyBlockEntityRenderer implements BlockEntityRenderer<MyBlockEntity,
     // ...
 }
 
-// In some event handler class
-@SubscribeEvent // on the mod event bus only on the physical client
-public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
-    event.registerBlockEntityRenderer(MyBlockEntities.MY_BLOCK_ENTITY.get(),
-            // Pass the context to an empty (default) constructor call
-            context -> new MyBlockEntityRenderer()
+// In some client registration class.
+public static void registerEntityRenderers() {
+    BLOCK_ENTITY_RENDERERS.registerRenderer(
+        MyBlockEntities.MY_BLOCK_ENTITY,
+        // Pass the context to an empty (default) constructor call
+        context -> new MyBlockEntityRenderer()
     );
 }
 ```
@@ -91,14 +100,13 @@ The values should then be populated from the `BlockEntity` subclass within `Bloc
 
 ## Item Block Rendering
 
-As not all block entities with renderers can be represented by static item models, a special renderer can be created to more dynamically control the process. This is done using [`SpecialModelRenderer`s][special]. In these cases, both a special model renderer must be created to submit the desired [features], and a corresponding registered special block model renderer for scenarios when the block itself is being submitted for rendering rather than an item variant (e.g., enderman carrying a block).
+As not all block entities with renderers can be represented by static item models, a [`SpecialModelRenderer`s][special] can be created to more dynamically control the process. In these cases, both a special model renderer must be created to submit the desired [features], and a corresponding registered special block model renderer for scenarios when the block itself is being submitted for rendering rather than an item variant (e.g., enderman carrying a block).
 
 Please refer to the [client item documentation][special] for more information.
 
 [block]: ../blocks/index.md
 [blockentity]: index.md
-[event]: ../concepts/events.md#registering-an-event-handler
+[clientreg]: ../concepts/registries.md#client-registries
 [features]: ../rendering/feature.md
-[item]: ../items/index.md
 [model]: ../resources/client/models/index.md
 [special]: ../resources/client/models/items.md#special-models

@@ -28,7 +28,7 @@ As you may have noticed, we pass an undefined variable `type` to the super const
 public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES =
         DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ExampleMod.MOD_ID);
 
-public static final Supplier<BlockEntityType<MyBlockEntity>> MY_BLOCK_ENTITY = BLOCK_ENTITY_TYPES.register(
+public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MyBlockEntity>> MY_BLOCK_ENTITY = BLOCK_ENTITY_TYPES.register(
         "my_block_entity",
         // The block entity type.
         () -> new BlockEntityType<>(
@@ -111,7 +111,7 @@ public class MyBlockEntity extends BlockEntity {
 
     // Read values from the passed ValueInput here.
     @Override
-    public void loadAdditional(ValueInput input) {
+    protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         // Will default to 0 if absent. See the ValueIO article for more information.
         this.value = input.getIntOr("value", 0);
@@ -119,14 +119,14 @@ public class MyBlockEntity extends BlockEntity {
 
     // Save values into the passed ValueOutput here.
     @Override
-    public void saveAdditional(ValueOutput output) {
+    protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putInt("value", this.value);
     }
 }
 ```
 
-In both methods, it is important that you call super, as that adds basic information such as the position. The tag names `id`, `x`, `y`, `z`, `NeoForgeData` and `neoforge:attachments` are reserved by the super methods, and as such, you should not use them yourself.
+In both methods, it is important that you call super, as that adds basic information such as the position. The tag names `NeoForgeData` and `neoforge:attachments` are reserved by the super methods, and as such, you should not use them yourself. The tag names `id`, `x`, `y`, and `z` should also be treated as reserved, though they are only saved and loaded in certain situations.
 
 Of course, you will want to set other values and not just work with defaults. You can do so freely, like with any other field. However, if you want the game to save those changes, you must call `#setChanged()` afterward, which marks the block entity's chunk as dirty (= in need of being saved). If you do not call that method, the block entity might get skipped during saving, as Minecraft's saving system only saves chunks that have been marked as dirty.
 
@@ -149,7 +149,7 @@ public class MyBlockEntity extends BlockEntity {
 Blocks that are removed with the `Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS` flag set will not call this method. This is commonly the case when using the clone commands or if a structure is placed in strict mode.
 :::
 
-If neighboring blocks need to know about the block entity breaking (e.g., inventory outputing a redstone signal through a comparator), then your block should override `BlockBehaviour#affectNeighborsAfterRemoval`. Block entities which output a redstone signal typically call `Containers#updateNeighboursAfterDestroy` here.
+If neighboring blocks need to know about the block entity breaking (e.g., inventory outputting a redstone signal through a comparator), then your block should override `BlockBehaviour#affectNeighborsAfterRemoval`. Block entities which output a redstone signal typically call `Containers#updateNeighboursAfterDestroy` here.
 
 ```java
 public class MyEntityBlock extends Block implements EntityBlock {
@@ -173,7 +173,7 @@ public class MyEntityBlock extends Block implements EntityBlock {
     // other stuff here
 
     // We use a second method here due to generic conversions
-    // If extending `BaseEntityBlock`, this method is also available there as a protected static method
+    // If extending `BaseEntityBlock`, this method exists there as a protected static method
     private static <E extends BlockEntity, A extends BlockEntity> @Nullable BlockEntityTicker<A> createTickerHelper(
         BlockEntityType<A> type, BlockEntityType<E> checkedType, BlockEntityTicker<? super E> ticker
     ) {
@@ -204,7 +204,11 @@ Be aware that the `#tick` method is actually called every tick. Due to this, you
 
 ## Syncing
 
-Block entity logic is usually run on the server. As such, we need to tell the client what we are doing. There are three ways to do just that: on chunk load, on block update, or by using a custom packet. You should generally only sync information when it is necessary, to not needlessly clog up the network. 
+Block entity logic is usually run on the server. However, these values on the server may affect some client behavior, like player interactions or rendering. As such, we need some method to tell the client what values the server has. There are three ways to do just that: on chunk load, on block update, or by using a custom packet.
+
+:::note
+You should generally only sync information when it is necessary to avoid clogging up the network. Therefore, if your block entity does not make use of its data on the client (outside of basic `BlockState` information), then this section can be skipped.
+:::
 
 ### Syncing on Chunk Load
 
@@ -214,10 +218,11 @@ A chunk is loaded (and by extension, this method is utilized) each time it is re
 public class MyBlockEntity extends BlockEntity {
     // ...
 
-    // Create an update tag here. For block entities with only a few fields, this can just call #saveWithoutMetadata.
+    // Create an update tag here. For block entities with only a few fields, this can just call #saveCustomOnly.
+    // #saveWithoutMetadata can be used instead if the client needs the block entity's data components.
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return this.saveWithoutMetadata(registries);
+        return this.saveCustomOnly(registries);
     }
 
     // Handle a received update tag here. The default implementation calls #loadWithComponents here,
@@ -231,7 +236,7 @@ public class MyBlockEntity extends BlockEntity {
 
 ### Syncing on Block Update
 
-This method is used whenever a block update occurs. Block updates must be triggered manually, but are generally processed faster than chunk syncing.
+This method is used whenever a block update occurs. Block updates must be triggered manually, but are processed after at most one tick rather than on chunk load.
 
 ```java
 public class MyBlockEntity extends BlockEntity {
@@ -240,7 +245,7 @@ public class MyBlockEntity extends BlockEntity {
     // Create an update tag here, like above.
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return this.saveWithoutMetadata(registries);
+        return this.saveCustomOnly(registries);
     }
 
     // Return our packet here. This method returning a non-null result tells the game to use this packet for syncing.

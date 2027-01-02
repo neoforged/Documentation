@@ -136,7 +136,7 @@ Targeting methods require a special syntax to denote the method parameters and r
 
 ##### Specifying Types
 
-Also called "descriptors": see the [Java Virtual Machine Specification, SE 21, sections 4.3.2 and 4.3.3][jvmdescriptors] for more technical details.
+Also called "descriptors": see the [Java Virtual Machine Specification, SE 25, sections 4.3.2 and 4.3.3][jvmdescriptors] for more technical details.
 
 - `B` - `byte`, a signed byte
 - `C` - `char`, a Unicode character code point in UTF-16
@@ -158,8 +158,8 @@ Also called "descriptors": see the [Java Virtual Machine Specification, SE 21, s
 ### Examples
 
 ```
-# Makes public the ByteArrayToKeyFunction interface in Crypt
-public net.minecraft.util.Crypt$ByteArrayToKeyFunction
+# Makes public the ByteArrayToKeyFunction interface in SigningCryptoUtils
+public net.minecraft.util.crypto.SigningCryptoUtils$ByteArrayToKeyFunction
 
 # Makes protected and removes the final modifier from 'random' in MinecraftServer
 protected-f net.minecraft.server.MinecraftServer random

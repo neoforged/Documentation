@@ -563,7 +563,7 @@ BUILDER.add(NeoForgeRegistries.Keys.BIOME_MODIFIERS, bootstrap -> {
 
     // Register the biome modifiers.
     bootstrap.register(REMOVE_CARVERS_EXAMPLE,
-        new AddFeaturesBiomeModifier(
+        new RemoveCarversBiomeModifier(
             // The biome(s) to remove from
             biomes.getOrThrow(Tags.Biomes.IS_OVERWORLD),
             // The carver(s) to remove from the biomes

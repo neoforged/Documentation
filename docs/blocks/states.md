@@ -1,3 +1,6 @@
+---
+sidebar_position: 1
+---
 # Blockstates
 
 Often, you will find yourself in a situation where you want different states of a block. For example, a wheat crop has eight growth stages, and making a separate block for each stage feels wrong. Or you have a slab or slab-like block - one bottom state, one top state, and one state that has both.
@@ -21,7 +24,7 @@ minecraft:end_portal_frame[facing=west,eye=true]
 
 The notation `blockid[property1=value1,property2=value,...]` is the standardized way of representing a blockstate in text form, and is used in some locations in vanilla, for example in commands.
 
-If your block does not have any blockstate properties defined, it still has exactly one blockstate - that is the one without any properties, since there are no properties to specify. This can be denoted as `minecraft:oak_planks[]` or simply `minecraft:oak_planks`.
+If your block does not have any blockstate properties defined, it still has exactly one blockstate - that is the one without any properties, since there are no properties to specify. This can be denoted as `minecraft:oak_planks`.
 
 As with blocks, every `BlockState` exists exactly once in memory. This means that `==` can and should be used to compare `BlockState`s. `BlockState` is also a final class, meaning it cannot be extended. **Any functionality goes in the corresponding [Block][block] class!**
 
@@ -73,9 +76,9 @@ public class EndPortalFrameBlock extends Block {
 
     public EndPortalFrameBlock(BlockBehaviour.Properties properties) {
         super(properties);
-        // stateDefinition.any() returns a random BlockState from an internal set,
-        // we don't care because we're setting all values ourselves anyway
-        this.registerDefaultState(stateDefinition.any()
+        // stateDefinition.any() returns a random BlockState from an internal set.
+        // We don't care because we're setting all values ourselves anyway.
+        this.registerDefaultState(this.stateDefinition.any()
                 .setValue(FACING, Direction.NORTH)
                 .setValue(EYE, false)
         );
@@ -83,15 +86,15 @@ public class EndPortalFrameBlock extends Block {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        // this is where the properties are actually added to the state
+        // This is where the properties are actually added to the state.
         builder.add(FACING, EYE);
     }
 
     @Override
     @Nullable
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        // code that determines which state will be used when
-        // placing down this block, depending on the BlockPlaceContext
+        // Code that determines which state will be used when
+        // placing down this block, depending on the BlockPlaceContext.
     }
 }
 ```

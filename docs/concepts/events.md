@@ -30,7 +30,7 @@ public class YourMod {
         LivingEntity entity = event.getEntity();
         // Only heal on the server side
         if (!entity.level().isClientSide()) {
-            entity.heal(1);
+            entity.heal(1f);
         }
     }
 }
@@ -46,7 +46,7 @@ public class EventHandler {
     public void onLivingJump(LivingEvent.LivingJumpEvent event) {
         LivingEntity entity = event.getEntity();
         if (!entity.level().isClientSide()) {
-            entity.heal(1);
+            entity.heal(1f);
         }
     }
 }
@@ -67,7 +67,7 @@ public class EventHandler {
     public static void onLivingJump(LivingEvent.LivingJumpEvent event) {
         LivingEntity entity = event.getEntity();
         if (!entity.level().isClientSide()) {
-            entity.heal(1);
+            entity.heal(1f);
         }
     }
 }
@@ -93,7 +93,7 @@ public class EventHandler {
     public static void onLivingJump(LivingEvent.LivingJumpEvent event) {
         LivingEntity entity = event.getEntity();
         if (!entity.level().isClientSide()) {
-            entity.heal(1);
+            entity.heal(1f);
         }
     }
 }
@@ -162,7 +162,7 @@ Priorities can be defined by setting the `priority` parameter in `IEventBus#addL
 
 Some events are only fired on one [side][side]. Common examples include the various render events, which are only fired on the client. Since client-only events generally need to access other client-only parts of the Minecraft codebase, they need to be registered accordingly.
 
-Event handlers that use `IEventBus#addListener` should check the current physical side via `FMLEnvironment#getDist` or the `Dist` parameter in your main mod constructor and add the listener in a separate client-only class, as outlined in the article on [sides][side].
+Event handlers that use `IEventBus#addListener` should add the listener in a separate mod class with a `@Mod` annotation, setting the `dist` parameter to the appropriate side, for example `@Mod(value = "examplemod", dist = Dist.CLIENT)`, as outlined in the article on [sides][side].
 
 Event handlers that use `@EventBusSubscriber` can specify the side as the `value` parameter of the annotation, for example `@EventBusSubscriber(value = Dist.CLIENT, modid = "yourmodid")`.
 
@@ -181,7 +181,7 @@ The lifecycle generally follows the following order:
 - The mod constructor is called. Register your event handlers here, or in the next step.
 - All `@EventBusSubscriber`s are called.
 - `FMLConstructModEvent` is fired.
-- The registry events are fired, these include [`NewRegistryEvent`][newregistry], [`DataPackRegistryEvent.NewRegistry`][newdatapackregistry] and, for each registry, [`RegisterEvent`][registerevent].
+- The registry events are fired, these include [`NewRegistryEvent`][newregistry], [`NewClientRegistryEvent`][newclientregistry], [`NewDatapackRegistryEvent`][newdatapackregistry] and, for each registry, [`RegisterEvent`][registerevent].
 - `FMLCommonSetupEvent` is fired. This is where various miscellaneous setup happens.
 - The [sided][side] setup is fired: `FMLClientSetupEvent` if on a physical client, and `FMLDedicatedServerSetupEvent` if on a physical server.
 - `InterModComms` are handled (see below).
@@ -199,7 +199,7 @@ Then, during `InterModProcessEvent`, you can use `InterModComms#getMessages` to 
 
 Next to the lifecycle events, there are a few miscellaneous events that are fired on the mod event bus, mostly for legacy reasons. These are generally events where you can register, set up, or initialize various things. Most of these events are not ran in parallel in contrast to the lifecycle events. A few examples:
 
-- `RegisterColorHandlersEvent.BlockTintSources`, `.ItemTintSources`, `.ColorResolvers` 
+- `RegisterColorHandlersEvent.BlockTintSources`, `.ColorResolvers` 
 - `ModelEvent.BakingCompleted`
 - `TextureAtlasStitchedEvent`
 
@@ -208,6 +208,7 @@ Most of these events are planned to be moved to the game event bus in a future v
 :::
 
 [modbus]: #event-buses
+[newclientregistry]: registries.md#custom-client-registries
 [newdatapackregistry]: registries.md#custom-datapack-registries
 [newregistry]: registries.md#custom-registries
 [registerevent]: registries.md#registerevent

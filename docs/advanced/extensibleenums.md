@@ -80,16 +80,15 @@ public class MyEnumParams {
 
 #### Constructor
 
-The constructor must be specified as a [method descriptor][jvmdescriptors] and must only contain the parameters visible in the source code, omitting the hidden constant name and ordinal parameters.  
-If a constructor is marked with the `@ReservedConstructor` annotation, then it cannot be used for modded enum constants.
+The constructor must be specified as a [method descriptor][jvmdescriptors] and must only contain the parameters visible in the source code, omitting the hidden constant name and ordinal parameters. If a constructor is marked with the `@ReservedConstructor` annotation, then it cannot be used for modded enum constants.
 
 #### Parameters
 
 The parameters can be specified in three ways with limitations depending on the parameter types:
 
-- Inline in the JSON file as an array of constants (only allowed for primitive values, Strings and for passing null to any reference type)
+- Inline in the JSON file as an array of constants (only allowed for primitive values, Strings, and passing null to any reference type)
 - As a reference to a field of type `EnumProxy<TheEnum>` in a class from the mod (see `EnumProxy` example above)
-    - The first parameter specifies the target enum and the subsequent parameters are the ones to be passed to the enum constructor
+    - The first parameter specifies the target enum, and the subsequent parameters are the ones to be passed to the enum constructor
 - As a reference to a method returning `Object`, where the return value is the parameter value to use. The method must have exactly two parameters of type `int` (index of the parameter) and `Class<?>` (expected type of the parameter)
     - The `Class<?>` object should be used to cast (`Class#cast()`) the return value in order to keep `ClassCastException`s in mod code.
 
@@ -99,8 +98,8 @@ The fields and/or methods used as sources for parameter values should be in a se
 
 Certain parameters have additional rules:
 
-- If the parameter is an int ID parameter related to a `@IndexedEnum` annotation on the enum, then it is ignored and replaced by the entry's ordinal. If said parameter is specified inline in the JSON, then it must be specified as `-1`, otherwise an exception is thrown.
-- If the parameter is a String name parameter related to a `@NamedEnum` annotation on the enum, then it must be prefixed by the mod ID in the `namespace:path` format known from `Identifier`s, otherwise an exception is thrown.
+- If the parameter is an int ID parameter related to an `@IndexedEnum` annotation on the enum, then it is ignored and replaced by the entry's ordinal. If said parameter is specified as an inline in the JSON, then it must be set to `-1`; otherwise, an exception is thrown.
+- If the parameter is a String name parameter related to a `@NamedEnum` annotation on the enum, then it must be prefixed by the mod ID in the `namespace:path` format known from `Identifier`s; otherwise, an exception is thrown.
 
 #### Retrieving the Generated Constant
 
@@ -110,19 +109,34 @@ The generated enum constant can be retrieved via `TheEnum.valueOf(String)`. If a
 
 To add a new extensible enum to NeoForge, there are at least two required things to do:
 
-- Make the enum implement `IExtensibleEnum` to mark that this enum should be transformed via the `RuntimeEnumExtender`.
+- Add an injected interface entry to make the enum implement `IExtensibleEnum`. This lets the `RuntimeEnumExtender` know to transform this enum.
 - Add a `getExtensionInfo` method that returns `ExtensionInfo.nonExtended(TheEnum.class)`.
 
 Further action is required depending on specific details about the enum:
 
-- If the enum has an int ID parameter which should match the entry's ordinal, then the enum should be annotated with `@IndexedEnum` with the ID's parameter index as the annotation's value if it's not the first parameter
-- If the enum has a String name parameter which is used for serialization and should therefore be namespaced, then the enum should be annotated with `@NamedEnum` with the name's parameter index as the annotation's value if it's not the first parameter
+- If the enum has an int ID parameter which should match the entry's ordinal, then the enum should be annotated with `@IndexedEnum` with the ID's parameter index as the annotation's value (if it's not the first parameter)
+- If the enum has a String name parameter which is used for serialization and should therefore be namespaced, then the enum should be annotated with `@NamedEnum` with the name's parameter index as the annotation's value (if it's not the first parameter)
 - If the enum is sent over the network, then it should be annotated with `@NetworkedEnum` with the annotation's parameter specifying in which direction the values may be sent (clientbound, serverbound or bidirectional)
 - If the enum has constructors which are not usable by mods (i.e. because they require registry objects on an enum that may be initialized before modded registration runs), then they should be annotated with `@ReservedConstructor`
 
 :::note
 The `getExtensionInfo` method will be transformed at runtime to provide a dynamically generated `ExtensionInfo` if the enum actually had any entries added to it.
 :::
+
+```json5
+// In 'src/main/resources/META-INF/injected-interfaces.json'
+{
+    // The canonical name of the class to inject interfaces onto,
+    // as described by 4.2.1 in the JVMS:
+    // - Packages, subpackages, and the outer class are separated by '/'.
+    // - Inner classes are separated from the outer class by '$'.
+    // This should be an actual enum within Vanilla.
+    "example/ExampleEnum": [
+        // The interfaces to inject onto the enum.
+        "net/neoforged/fml/common/asm/enumextension/IExtensibleEnum"
+    ]
+}
+```
 
 ```java
 // This is an example, not an actual enum within Vanilla
@@ -133,8 +147,8 @@ The `getExtensionInfo` method will be transformed at runtime to provide a dynami
 @net.neoforged.fml.common.asm.enumextension.NamedEnum(1)
 // This enum is used in networking and must be checked for mismatches between the client and server
 @net.neoforged.fml.common.asm.enumextension.NetworkedEnum(net.neoforged.fml.common.asm.enumextension.NetworkedEnum.NetworkCheck.BIDIRECTIONAL)
-public enum ExampleEnum implements net.neoforged.fml.common.asm.enumextension.IExtensibleEnum {
-    // VALUE_1 represents the name parameter here
+public enum ExampleEnum implements IExtensibleEnum {
+    // VALUE_1 represents the name parameter in the enum extension entry
     VALUE_1(0, "value_1", false),
     VALUE_2(1, "value_2", true),
     VALUE_3(2, "value_3");
@@ -153,4 +167,4 @@ public enum ExampleEnum implements net.neoforged.fml.common.asm.enumextension.IE
 }
 ```
 
-[jvmdescriptors]: https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.3.2
+[jvmdescriptors]: https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.3.2

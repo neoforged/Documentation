@@ -28,40 +28,40 @@ Here is an example of discouraged capability usage:
 
 - *"I want to check if an entity is within the range of my machine."* - No, use a helper method instead.
 
-## NeoForge-provided capabilities
+## NeoForge-Provided Capabilities
 
 NeoForge provides capabilities for the following three [resource handlers][resourcehandler]: `ResourceHandler<ItemResource>`, `ResourceHandler<FluidResource>` and `EnergyHandler`.
 
 `ResourceHandler<ItemResource>` exposes an interface for managing inventory slots. The capabilities of type `ResourceHandler<ItemResource>` are:
 
-- `Capabilities.Item.BLOCK`: automation-accessible inventory of a block (for chests, machines, etc).
-- `Capabilities.Item.ENTITY`: inventory contents of an entity (extra player slots, mob/creature inventories/bags).
-- `Capabilities.Item.ENTITY_AUTOMATION`: automation-accessible inventory of an entity (boats, minecarts, etc).
-- `Capabilities.Item.ITEM`: contents of an item stack (portable backpacks and such).
+- `Capabilities.Item.BLOCK`: Automation-accessible inventory of a block (for chests, machines, etc).
+- `Capabilities.Item.ENTITY`: Inventory contents of an entity (extra player slots, mob/creature inventories/bags).
+- `Capabilities.Item.ENTITY_AUTOMATION`: Automation-accessible inventory of an entity (boats, minecarts, etc).
+- `Capabilities.Item.ITEM`: Contents of an item stack (portable backpacks and such).
 
 `ResourceHandler<FluidResource>` exposes an interface for managing fluid inventories. The capabilities of type `ResourceHandler<FluidResource>` are:
 
-- `Capabilities.Fluid.BLOCK`: automation-accessible fluid inventory of a block.
-- `Capabilities.Fluid.ENTITY`: fluid inventory of an entity.
-- `Capabilities.Fluid.ITEM`: fluid inventory of an item stack.
+- `Capabilities.Fluid.BLOCK`: Automation-accessible fluid inventory of a block.
+- `Capabilities.Fluid.ENTITY`: Automation-accessible fluid inventory of an entity.
+- `Capabilities.Fluid.ITEM`: Fluid inventory of an item stack.
 
 `EnergyHandler` exposes an interface for handling energy containers. It is based on the RedstoneFlux API by TeamCoFH. The capabilities of type [`EnergyHandler`][energyhandler] are:
 
-- `Capabilities.Energy.BLOCK`: energy contained inside a block.
-- `Capabilities.Energy.ENTITY`: energy containing inside an entity.
-- `Capabilities.Energy.ITEM`: energy contained inside an item stack.
+- `Capabilities.Energy.BLOCK`: Automation-accessible energy contained inside a block.
+- `Capabilities.Energy.ENTITY`: Automation-accessible energy contained inside an entity.
+- `Capabilities.Energy.ITEM`: Energy contained inside an item stack.
 
-## Creating a capability
+## Creating a Capability
 
 NeoForge supports capabilities for blocks, entities, and item stacks.
 
 Capabilities allow looking up implementations of some APIs with some dispatching logic. The following kinds of capabilities are implemented in NeoForge:
 
-- `BlockCapability`: capabilities for blocks and block entities; behavior depends on the specific `Block`.
+- `BlockCapability`: Capabilities for blocks and block entities; behavior depends on the specific `Block`.
     - The capability commonly specifies a `Direction` context for different resources depending on the side.
-- `EntityCapability`: capabilities for entities: behavior depends on the specific `EntityType`.
+- `EntityCapability`: Capabilities for entities; behavior depends on the specific `EntityType`.
     - The capability commonly specifies a `Direction` context for different resources depending on the side.
-- `ItemCapability`: capabilities for item stacks: behavior depends on the specific `Item`.
+- `ItemCapability`: Capabilities for item stacks; behavior depends on the specific `Item`.
     - The capability commonly specifies an [`ItemAccess`][itemaccess] context for the holding item resource.
 
 :::tip
@@ -90,7 +90,7 @@ public static final BlockCapability<ResourceHandler<ItemResource>, @Nullable Dir
     );
 ```
 
-A `@Nullable Direction` is so common for blocks that there is a dedicated helper:
+A `@Nullable Direction` is so common for blocks (and entities) that there is a dedicated helper:
 
 ```java
 public static final BlockCapability<ResourceHandler<ItemResource>, @Nullable Direction> ITEM_HANDLER_BLOCK =
@@ -105,7 +105,7 @@ public static final BlockCapability<ResourceHandler<ItemResource>, @Nullable Dir
 If no context is required, `Void` should be used. There is also a dedicated helper for context-less capabilities:
 
 ```java
-public static final BlockCapability<ResourceHandler<ItemResource>, Void> ITEM_HANDLER_NO_CONTEXT =
+public static final BlockCapability<ResourceHandler<ItemResource>, @Nullable Void> ITEM_HANDLER_NO_CONTEXT =
     BlockCapability.createVoid(
         // Provide a name to uniquely identify the capability.
         Identifier.fromNamespaceAndPath("mymod", "item_handler_no_context"),
@@ -116,7 +116,7 @@ public static final BlockCapability<ResourceHandler<ItemResource>, Void> ITEM_HA
 
 For entities and item stacks, similar methods exist in `EntityCapability` and `ItemCapability` respectively.
 
-## Querying capabilities
+## Querying Capabilities
 
 Once we have our `BlockCapability`, `EntityCapability`, or `ItemCapability` object in a static field, we can query a capability.
 
@@ -165,7 +165,7 @@ if (handler != null) {
 }
 ```
 
-## Block capability caching
+## Block Capability Caching
 
 When a capability is looked up, the system will perform the following steps under the hood:
 
@@ -188,10 +188,10 @@ private BlockCapabilityCache<ResourceHandler<ItemResource>, @Nullable Direction>
 
 // Later, for example in `onLoad` for a block entity:
 this.capCache = BlockCapabilityCache.create(
-    Capabilities.Item.BLOCK, // capability to cache
-    level, // level
-    pos, // target position
-    Direction.NORTH // context
+    Capabilities.Item.BLOCK, // Capability to cache
+    level, // Level
+    pos, // Target position
+    Direction.NORTH // Context
 );
 ```
 
@@ -206,7 +206,7 @@ if (handler != null) {
 
 **The cache is automatically cleared by the garbage collector, there is no need to unregister it.**
 
-It is also possible to receive notifications when the capability object changes! This includes capabilities changing (`oldHandler != newHandler`), becoming unavailable (`null`) or becoming available again (not `null` anymore).
+It is also possible to receive notifications when the capability object changes! This includes capabilities changing (`oldHandler != newHandler`), becoming unavailable (`null`), or becoming available again (not `null` anymore).
 
 The cache then needs to be created with two additional parameters:
 
@@ -219,16 +219,16 @@ The cache then needs to be created with two additional parameters:
 // In `onLoad` for a block entity:
 // With optional invalidation listener:
 this.capCache = BlockCapabilityCache.create(
-    Capabilities.Item.BLOCK, // capability to cache
-    level, // level
-    pos, // target position
-    Direction.NORTH, // context
-    () -> !this.isRemoved(), // validity check (because the cache might outlive the object it belongs to)
-    () -> onCapInvalidate() // invalidation listener
+    Capabilities.Item.BLOCK, // Capability to cache
+    level, // Level
+    pos, // Target position
+    Direction.NORTH, // Context
+    () -> !this.isRemoved(), // Validity check (because the cache might outlive the object it belongs to)
+    () -> onCapInvalidate() // Invalidation listener
 );
 ```
 
-## Block capability invalidation
+## Block Capability Invalidation
 
 :::info
 Invalidation is exclusive to block capabilities. Entity and item stack capabilities cannot be cached and do not need to be invalidated.
@@ -237,7 +237,7 @@ Invalidation is exclusive to block capabilities. Entity and item stack capabilit
 To make sure that caches can correctly update their stored capability, **modders must call `level.invalidateCapabilities(pos)` whenever a capability changes, appears, or disappears**.
 
 ```java
-// whenever a capability changes, appears, or disappears:
+// Whenever a capability changes, appears, or disappears:
 level.invalidateCapabilities(pos);
 ```
 
@@ -245,18 +245,18 @@ NeoForge already handles common cases such as chunk load/unloads and block entit
 
 - If a previously returned capability is no longer valid.
 - If a capability-providing block (without a block entity) is placed or changes state, by overriding `onPlace`.
-- If a capability-providing block (without a block entity) is removed, by overriding `onRemove`.
+- If a capability-providing block (without a block entity) is removed, by overriding `affectNeighborsAfterRemoval`.
 
 For a plain block example, refer to the `ComposterBlock.java` file.
 
 For more information, refer to the javadoc of [`IBlockCapabilityProvider`][block-cap-provider].
 
-## Registering capabilities
+## Registering Capabilities
 
 A capability _provider_ is what ultimately supplies a capability. A capability provider is a function that can either return a capability instance, or `null` if it cannot provide the capability. Providers are specific to:
 
-- the given capability that they are providing for, and
-- the block instance, block entity type, entity type, or item instance that they are providing for.
+- The given capability that they are providing for, and
+- The block instance, block entity type, entity type, or item instance that they are providing for.
 
 They need to be registered in the `RegisterCapabilitiesEvent`.
 
@@ -266,9 +266,9 @@ Block providers are registered with `registerBlock`. For example:
 @SubscribeEvent // on the mod event bus
 public static void registerCapabilities(RegisterCapabilitiesEvent event) {
     event.registerBlock(
-        Capabilities.Item.BLOCK, // capability to register for
-        (level, pos, state, be, side) -> <return the ResourceHandler<ItemResource>>,
-        // blocks to register for
+        Capabilities.Item.BLOCK, // Capability to register
+        (level, pos, state, be, side) -> /* <return the ResourceHandler<ItemResource>> */,
+        // Blocks to register the capability for
         MY_ITEM_HANDLER_BLOCK,
         MY_OTHER_ITEM_HANDLER_BLOCK
     );
@@ -279,8 +279,8 @@ In general, registration will be specific to some block entity types, so the `re
 
 ```java
 event.registerBlockEntity(
-    Capabilities.Item.BLOCK, // capability to register for
-    MY_BLOCK_ENTITY_TYPE, // block entity type to register for
+    Capabilities.Item.BLOCK, // Capability to register
+    MY_BLOCK_ENTITY_TYPE, // Block entity type to register the capability for
     (myBlockEntity, side) -> myBlockEntity.myResourceHandlerForTheGivenSide
 );
 ```
@@ -293,8 +293,8 @@ Entity registration is similar, using `registerEntity`:
 
 ```java
 event.registerEntity(
-    Capabilities.Item.ENTITY, // capability to register for
-    MY_ENTITY_TYPE, // entity type to register for
+    Capabilities.Item.ENTITY, // Capability to register
+    MY_ENTITY_TYPE, // Entity type to register the capability for
     (myEntity, v) -> myEntity.myResourceHandlerForTheGivenContext
 );
 ```
@@ -303,17 +303,17 @@ Item registration is similar too. Note that the provider receives the stack:
 
 ```java
 event.registerItem(
-    Capabilities.Item.ITEM, // capability to register for
-    (stack, itemAccess) -> <return the ResourceHandler<ItemResource> for the itemStack>,
-    // items to register for
+    Capabilities.Item.ITEM, // Capability to register
+    (stack, itemAccess) -> /* <return the ResourceHandler<ItemResource> for the itemStack> */,
+    // Items to register the capability for
     MY_ITEM,
     MY_OTHER_ITEM
 );
 ```
 
-## Registering capabilities for all objects
+## Registering Capabilities for All Objects
 
-If for some reason you need to register a provider for all blocks, entities, or items, you will need to iterate the corresponding registry and register the provider for each object.
+If, for some reason, you need to register a provider for all blocks, entities, or items, you will need to iterate the corresponding registry and register the provider for each object.
 
 For example, NeoForge uses this system to register a fluid resource handler capability for all `BucketItem`s (excluding subclasses):
 
@@ -331,13 +331,13 @@ Providers are asked for a capability in the order that they are registered. Shou
 For example:
 
 ```java
-// use HIGH priority to register before NeoForge!
+// Use HIGH priority to register before NeoForge!
 @SubscribeEvent(priority = EventPriority.HIGH) // on the mod event bus
 public static void registerCapabilities(RegisterCapabilitiesEvent event) {
     event.registerItem(
         Capabilities.Fluid.ITEM,
         (stack, itemAccess) -> new BucketResourceHandler(itemAccess),
-        // Items to register for
+        // Items to register the capability for
         MY_CUSTOM_BUCKET
     );
 }
@@ -345,8 +345,8 @@ public static void registerCapabilities(RegisterCapabilitiesEvent event) {
 
 See [`CapabilityHooks`][capability-hooks] for a list of the providers registered by NeoForge itself.
 
-[block-cap-provider]: https://github.com/neoforged/NeoForge/blob/26.1.x/src/main/java/net/neoforged/neoforge/capabilities/IBlockCapabilityProvider.java
-[capability-hooks]: https://github.com/neoforged/NeoForge/blob/26.1.x/src/main/java/net/neoforged/neoforge/capabilities/CapabilityHooks.java
+[block-cap-provider]: https://github.com/neoforged/NeoForge/blob/26.4.x/src/main/java/net/neoforged/neoforge/capabilities/IBlockCapabilityProvider.java
+[capability-hooks]: https://github.com/neoforged/NeoForge/blob/26.4.x/src/main/java/net/neoforged/neoforge/capabilities/CapabilityHooks.java
 [energyhandler]: transactions.md#energy-handler
 [invalidation]: #block-capability-invalidation
 [itemaccess]: transactions.md#item-access
